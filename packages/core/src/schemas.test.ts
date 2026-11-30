@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attributeInput, categoryInput, productInput } from "./schemas";
+import { attributeInput, categoryInput, productInput, productRelationsInput, variationInput, variationRowRefs } from "./schemas";
 
 describe("productInput", () => {
   const valid = { type: "simple", name: "Mug", sku: "MUG-1", regularPrice: "12.5" };
@@ -41,5 +41,28 @@ describe("attributeInput / categoryInput", () => {
   });
   it("limits attribute slugs to 28 chars (WooCommerce limit)", () => {
     expect(attributeInput.safeParse({ name: "x".repeat(40) }).success).toBe(false);
+  });
+});
+
+describe("variationInput", () => {
+  it("rejects sale >= regular", () => {
+    expect(variationInput.safeParse({ sku: "V-1", regularPrice: "10", salePrice: "12" }).success).toBe(false);
+  });
+  it("only accepts http(s) image URLs", () => {
+    expect(variationInput.safeParse({ sku: "V-1", imageUrl: "ftp://x" }).success).toBe(false);
+    expect(variationInput.parse({ sku: "V-1", imageUrl: "" }).imageUrl).toBeNull();
+  });
+});
+
+describe("productRelationsInput", () => {
+  it("fills defaults and rejects empty attribute ids", () => {
+    expect(productRelationsInput.parse({})).toEqual({ attributes: [], childIds: [], customFields: {} });
+    expect(productRelationsInput.safeParse({ attributes: [{ attributeId: "" }] }).success).toBe(false);
+  });
+});
+
+describe("variationRowRefs", () => {
+  it("rejects non-string term ids", () => {
+    expect(variationRowRefs.safeParse({ termIds: [1] }).success).toBe(false);
   });
 });
