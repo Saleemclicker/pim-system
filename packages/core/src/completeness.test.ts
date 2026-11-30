@@ -22,10 +22,32 @@ describe("completeness", () => {
       regularPrice: null,
       attributes: [
         { attribute: color, terms: color.terms, visible: true, usedForVariations: true },
+        { attribute: size, terms: size.terms, visible: true, usedForVariations: true },
       ],
-      variations: [makeVariation(), makeVariation({ id: "v2", sku: "X", regularPrice: null })],
+      variations: [
+        makeVariation(),
+        makeVariation({ id: "v2", sku: "X", regularPrice: null, options: [{ attribute: color, term: color.terms[1]! }, { attribute: size, term: size.terms[0]! }] }),
+      ],
     });
     expect(completeness(withVariations).missing).toEqual(["variation prices"]);
+  });
+
+  it("flags variations whose options no longer match the product attributes", () => {
+    const p = makeProduct({
+      type: "variable",
+      regularPrice: null,
+      attributes: [
+        { attribute: color, terms: [color.terms[0]!], visible: true, usedForVariations: true },
+        { attribute: size, terms: size.terms, visible: true, usedForVariations: true },
+      ],
+      variations: [
+        makeVariation(),
+        makeVariation({ id: "v2", sku: "X", options: [{ attribute: color, term: color.terms[1]! }, { attribute: size, term: size.terms[0]! }] }),
+      ],
+    });
+    const r = completeness(p);
+    expect(r.missing).toContain("variation options");
+    expect(r.score).toBeLessThan(100);
   });
 
   it("grouped product needs children and no price", () => {

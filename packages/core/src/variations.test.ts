@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cartesian, generateVariations, optionKey } from "./variations";
-import { color, makeVariation, size } from "./test-fixtures";
+import { cartesian, generateVariations, optionKey, variationIssues } from "./variations";
+import { color, makeProduct, makeVariation, size } from "./test-fixtures";
 
 describe("cartesian", () => {
   it("returns every combination in attribute order", () => {
@@ -41,5 +41,51 @@ describe("generateVariations", () => {
   it("optionKey is order-independent", () => {
     const v = makeVariation();
     expect(optionKey(v.options)).toBe(optionKey([...v.options].reverse()));
+  });
+});
+
+describe("variationIssues", () => {
+  const axes = (colorTerms = color.terms, sizeUsed = true) => [
+    { attribute: color, terms: colorTerms, visible: true, usedForVariations: true },
+    { attribute: size, terms: size.terms, visible: true, usedForVariations: sizeUsed },
+  ];
+  const blueS = makeVariation({
+    id: "v2",
+    sku: "TEE-BLUE-S",
+    options: [{ attribute: color, term: color.terms[1]! }, { attribute: size, term: size.terms[0]! }],
+  });
+  const base = { type: "variable" as const, attributes: axes(), variations: [makeVariation(), blueS] };
+
+  it("is empty for a consistent product", () => {
+    expect(variationIssues(makeProduct(base))).toEqual([]);
+  });
+  it("is empty for non-variable products", () => {
+    expect(variationIssues(makeProduct({ ...base, type: "simple" }))).toEqual([]);
+  });
+  it("flags a term deselected on the product", () => {
+    const issues = variationIssues(makeProduct({ ...base, attributes: axes([color.terms[0]!]) }));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.message).toContain('"Blue" is not a selected Color term');
+  });
+  it("flags an attribute no longer used for variations", () => {
+    const issues = variationIssues(makeProduct({ ...base, attributes: axes(color.terms, false) }));
+    expect(issues.map((i) => i.message)).toContain("Size is not used for variations");
+  });
+  it("flags an attribute removed from the product", () => {
+    const issues = variationIssues(
+      makeProduct({ ...base, attributes: [{ attribute: color, terms: color.terms, visible: true, usedForVariations: true }] }),
+    );
+    expect(issues.map((i) => i.message)).toContain("Size is no longer on the product");
+  });
+  it("flags a variation missing an option", () => {
+    const v = makeVariation({ options: [{ attribute: color, term: color.terms[0]! }] });
+    const issues = variationIssues(makeProduct({ ...base, variations: [v] }));
+    expect(issues.map((i) => i.message)).toEqual(["no Size selected"]);
+  });
+  it("flags duplicate option sets", () => {
+    const twin = makeVariation({ id: "v3", sku: "DUP" });
+    const issues = variationIssues(makeProduct({ ...base, variations: [makeVariation(), twin] }));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.message).toBe("same options as TEE-RED-S");
   });
 });

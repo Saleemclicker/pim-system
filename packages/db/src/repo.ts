@@ -204,6 +204,30 @@ export async function saveAttribute(
       : await tx.attribute.create({ data: { name: a.name, slug: a.slug, syncStatus: "pending" } });
     if (a.terms) {
       const slugs = a.terms.map((t) => t.slug);
+      const removed = await tx.attributeTerm.findMany({
+        where: { attributeId: attr.id, slug: { notIn: slugs } },
+        select: { id: true },
+      });
+      if (removed.length) {
+        const termIds = removed.map((t) => t.id);
+        const viaProduct = await tx.productAttributeTerm.findMany({
+          where: { termId: { in: termIds } },
+          select: { productAttribute: { select: { productId: true } } },
+        });
+        const viaVariation = await tx.variationOption.findMany({
+          where: { termId: { in: termIds } },
+          select: { variation: { select: { productId: true } } },
+        });
+        const productIds = [
+          ...new Set([
+            ...viaProduct.map((x) => x.productAttribute.productId),
+            ...viaVariation.map((x) => x.variation.productId),
+          ]),
+        ];
+        if (productIds.length) {
+          await tx.product.updateMany({ where: { id: { in: productIds }, syncStatus: "synced" }, data: { syncStatus: "pending" } });
+        }
+      }
       await tx.attributeTerm.deleteMany({ where: { attributeId: attr.id, slug: { notIn: slugs } } });
       for (const [position, t] of a.terms.entries()) {
         await tx.attributeTerm.upsert({
