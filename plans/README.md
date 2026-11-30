@@ -53,6 +53,8 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 - **D4 Cross-entity sync-health panel** with "Retry all failed". Effort S–M.
 - **(from plan 003) Clearing a custom field via an empty `meta:<key>` CSV cell.** Requires `parseCsv` + round-trip test changes.
 - **(from plan 001) CSV grouped-link import bypasses the "no grouped inside grouped" check** (`packages/db/src/csv-import.ts` step 3).
+- **(from plan 001 review) `saveVariationsAction` assumes every row is an object.** `apps/web/src/app/(app)/products/actions.ts:170` reads `r.remove`. A crafted payload with a `null`/non-object element throws a TypeError (500) instead of returning a row error. Only an authenticated admin can send such a request, and nothing is written, so it is not a blocker. Fix: `if (!r || typeof r !== "object") { errors[`row${i}`] = "Invalid row"; return; }` as the first line of the loop. Effort XS.
+- **(from plan 001 review) SKU heuristic mislabels unrelated errors.** `actions.ts:69` attaches any repo error whose message contains `"sku"` (lowercase) to the SKU field. The new grouped-product error lists child SKUs, so a lowercase SKU in that list can trip it. This heuristic predates plan 001. Fix: map only Prisma `P2002` errors with a `sku` target. Effort XS.
 
 ## Findings considered and rejected
 
