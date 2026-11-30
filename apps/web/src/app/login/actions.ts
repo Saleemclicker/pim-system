@@ -1,0 +1,22 @@
+"use server";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { checkPassword, createSessionToken, SESSION_COOKIE, sessionMaxAge } from "@/lib/auth";
+
+export async function loginAction(_prev: { error: string | null }, form: FormData): Promise<{ error: string | null }> {
+  const password = String(form.get("password") ?? "");
+  if (!checkPassword(password, process.env.ADMIN_PASSWORD)) return { error: "Incorrect password" };
+  (await cookies()).set(SESSION_COOKIE, await createSessionToken(), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production" && process.env.INSECURE_COOKIES !== "1",
+    path: "/",
+    maxAge: sessionMaxAge,
+  });
+  redirect("/");
+}
+
+export async function logoutAction() {
+  (await cookies()).delete(SESSION_COOKIE);
+  redirect("/login");
+}

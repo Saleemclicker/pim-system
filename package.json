@@ -1,0 +1,30 @@
+{
+  "name": "pim-system",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @pim/web",
+    "build": "npm run build -w @pim/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run --project unit",
+    "test:int": "vitest run --project int",
+    "e2e": "npm run e2e -w @pim/e2e",
+    "db:push": "npm run db:push -w @pim/db",
+    "db:seed": "npm run db:seed -w @pim/db",
+    "woo:up": "docker compose up -d",
+    "woo:setup": "docker compose --profile setup run --rm wpcli"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

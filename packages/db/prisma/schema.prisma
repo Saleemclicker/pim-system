@@ -1,0 +1,213 @@
+// PIM master data. SQLite has no enums, so enum-like fields are strings
+// validated by @pim/core (see packages/core/src/types.ts).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String    @default("")
+  parentId    String?
+  parent      Category? @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Category[] @relation("CategoryTree")
+  products    ProductCategory[]
+  wooId       Int?      @unique
+  syncStatus  String    @default("never")
+  syncError   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Attribute {
+  id         String          @id @default(cuid())
+  name       String
+  slug       String          @unique
+  terms      AttributeTerm[]
+  products   ProductAttribute[]
+  wooId      Int?            @unique
+  syncStatus String          @default("never")
+  syncError  String?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+}
+
+model AttributeTerm {
+  id          String    @id @default(cuid())
+  attributeId String
+  attribute   Attribute @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  name        String
+  slug        String
+  position    Int       @default(0)
+  wooId       Int?
+  productSelections ProductAttributeTerm[]
+  variationOptions  VariationOption[]
+
+  @@unique([attributeId, slug])
+}
+
+model Product {
+  id               String   @id @default(cuid())
+  type             String   @default("simple") // simple | variable | grouped
+  name             String
+  slug             String
+  sku              String   @unique
+  status           String   @default("draft") // draft | publish | private
+  description      String   @default("")
+  shortDescription String   @default("")
+  regularPrice     String?
+  salePrice        String?
+  manageStock      Boolean  @default(false)
+  stockQuantity    Int?
+  stockStatus      String   @default("instock")
+  weight           String?
+  length           String?
+  width            String?
+  height           String?
+
+  images       ProductImage[]
+  categories   ProductCategory[]
+  attributes   ProductAttribute[]
+  variations   Variation[]
+  children     GroupedChild[]     @relation("GroupParent")
+  parentGroups GroupedChild[]     @relation("GroupChild")
+  customFields CustomFieldValue[]
+
+  wooId        Int?      @unique
+  syncStatus   String    @default("never") // never | synced | pending | error
+  syncError    String?
+  lastSyncedAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String  @default("")
+  position  Int     @default(0)
+  wooId     Int?
+}
+
+model ProductCategory {
+  productId  String
+  categoryId String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([productId, categoryId])
+}
+
+model ProductAttribute {
+  id                String    @id @default(cuid())
+  productId         String
+  attributeId       String
+  product           Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attribute         Attribute @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  visible           Boolean   @default(true)
+  usedForVariations Boolean   @default(false)
+  position          Int       @default(0)
+  terms             ProductAttributeTerm[]
+
+  @@unique([productId, attributeId])
+}
+
+model ProductAttributeTerm {
+  productAttributeId String
+  termId             String
+  productAttribute   ProductAttribute @relation(fields: [productAttributeId], references: [id], onDelete: Cascade)
+  term               AttributeTerm    @relation(fields: [termId], references: [id], onDelete: Cascade)
+
+  @@id([productAttributeId, termId])
+}
+
+model Variation {
+  id            String   @id @default(cuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku           String   @unique
+  regularPrice  String?
+  salePrice     String?
+  manageStock   Boolean  @default(false)
+  stockQuantity Int?
+  stockStatus   String   @default("instock")
+  weight        String?
+  length        String?
+  width         String?
+  height        String?
+  imageUrl      String?
+  imageWooId    Int?
+  position      Int      @default(0)
+  options       VariationOption[]
+  wooId         Int?     @unique
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model VariationOption {
+  variationId String
+  termId      String
+  variation   Variation     @relation(fields: [variationId], references: [id], onDelete: Cascade)
+  term        AttributeTerm @relation(fields: [termId], references: [id], onDelete: Cascade)
+
+  @@id([variationId, termId])
+}
+
+model GroupedChild {
+  parentId String
+  childId  String
+  position Int     @default(0)
+  parent   Product @relation("GroupParent", fields: [parentId], references: [id], onDelete: Cascade)
+  child    Product @relation("GroupChild", fields: [childId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, childId])
+}
+
+model CustomFieldDef {
+  id       String             @id @default(cuid())
+  key      String             @unique
+  label    String
+  type     String             @default("text") // text | number | boolean | select
+  options  String             @default("[]")   // JSON array for select
+  position Int                @default(0)
+  values   CustomFieldValue[]
+}
+
+model CustomFieldValue {
+  productId String
+  fieldId   String
+  value     String
+  product   Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  field     CustomFieldDef @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@id([productId, fieldId])
+}
+
+/// Append-only record of every WooCommerce API call.
+model SyncLog {
+  id           String   @id @default(cuid())
+  entityType   String   // product | variation | category | attribute | term | import
+  entityId     String?
+  entityLabel  String?
+  method       String
+  path         String
+  httpStatus   Int?
+  ok           Boolean
+  durationMs   Int
+  request      String?
+  response     String?
+  error        String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}

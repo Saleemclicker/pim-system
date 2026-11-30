@@ -1,0 +1,21 @@
+import { Boxes } from "lucide-react";
+import { LoginForm } from "./login-form";
+
+export default function LoginPage() {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-50 via-white to-sky-50 p-6">
+      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-lg">
+        <div className="mb-6 flex items-center gap-3">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-brand-600 text-white">
+            <Boxes className="size-5" />
+          </div>
+          <div>
+            <h1 className="text-lg font-semibold">PIM Console</h1>
+            <p className="text-sm text-slate-500">Product data for WooCommerce</p>
+          </div>
+        </div>
+        <LoginForm />
+      </div>
+    </main>
+  );
+}

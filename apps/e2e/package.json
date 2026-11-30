@@ -1,0 +1,12 @@
+{
+  "name": "@pim/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "e2e": "playwright test",
+    "e2e:woo": "playwright test --project=woo",
+    "e2e:pim": "playwright test --project=pim",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": { "@playwright/test": "^1.50.0", "@pim/db": "*", "@pim/woo": "*" }
+}

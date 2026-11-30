@@ -1,0 +1,196 @@
+import type { PrismaClient } from "@prisma/client";
+import type { ProductInput, StockStatus } from "@pim/core";
+
+/** Product write model: validated scalar input + relations by id. */
+export interface ProductWrite extends ProductInput {
+  attributes?: { attributeId: string; termIds: string[]; visible?: boolean; usedForVariations?: boolean }[];
+  childIds?: string[];
+  /** custom field key → value (unknown keys are ignored; empty values remove the value) */
+  customFields?: Record<string, string>;
+}
+
+export interface VariationWrite {
+  id?: string | null;
+  sku: string;
+  regularPrice?: string | null;
+  salePrice?: string | null;
+  manageStock?: boolean;
+  stockQuantity?: number | null;
+  stockStatus?: StockStatus;
+  imageUrl?: string | null;
+  termIds: string[];
+}
+
+/** Creates or updates a product with all its relations; marks it `pending` sync. Returns the id. */
+export async function saveProduct(prisma: PrismaClient, id: string | null, w: ProductWrite): Promise<string> {
+  return prisma.$transaction(async (tx) => {
+    const scalars = {
+      type: w.type,
+      name: w.name,
+      slug: w.slug,
+      sku: w.sku,
+      status: w.status,
+      description: w.description,
+      shortDescription: w.shortDescription,
+      regularPrice: w.type === "simple" ? w.regularPrice : null,
+      salePrice: w.type === "simple" ? w.salePrice : null,
+      manageStock: w.manageStock,
+      stockQuantity: w.manageStock ? w.stockQuantity : null,
+      stockStatus: w.stockStatus,
+      weight: w.weight,
+      length: w.length,
+      width: w.width,
+      height: w.height,
+      syncStatus: "pending",
+    };
+    const product = id
+      ? await tx.product.update({ where: { id }, data: scalars })
+      : await tx.product.create({ data: scalars });
+    const pid = product.id;
+
+    // Images: keep the WooCommerce media id for URLs that did not change.
+    const oldImages = await tx.productImage.findMany({ where: { productId: pid } });
+    const wooIdByUrl = new Map(oldImages.map((i) => [i.url, i.wooId]));
+    await tx.productImage.deleteMany({ where: { productId: pid } });
+    if (w.images.length) {
+      await tx.productImage.createMany({
+        data: w.images.map((img, position) => ({
+          productId: pid,
+          url: img.url,
+          alt: img.alt,
+          position,
+          wooId: wooIdByUrl.get(img.url) ?? null,
+        })),
+      });
+    }
+
+    await tx.productCategory.deleteMany({ where: { productId: pid } });
+    if (w.categoryIds.length) {
+      await tx.productCategory.createMany({
+        data: [...new Set(w.categoryIds)].map((categoryId) => ({ productId: pid, categoryId })),
+      });
+    }
+
+    if (w.attributes) {
+      await tx.productAttribute.deleteMany({ where: { productId: pid } });
+      for (const [position, a] of w.attributes.entries()) {
+        await tx.productAttribute.create({
+          data: {
+            productId: pid,
+            attributeId: a.attributeId,
+            position,
+            visible: a.visible ?? true,
+            usedForVariations: w.type === "variable" && (a.usedForVariations ?? false),
+            terms: { create: [...new Set(a.termIds)].map((termId) => ({ termId })) },
+          },
+        });
+      }
+    }
+
+    if (w.childIds) {
+      await tx.groupedChild.deleteMany({ where: { parentId: pid } });
+      const ids = [...new Set(w.childIds)].filter((c) => c !== pid);
+      if (ids.length) {
+        await tx.groupedChild.createMany({
+          data: ids.map((childId, position) => ({ parentId: pid, childId, position })),
+        });
+      }
+    }
+
+    if (w.customFields) {
+      const defs = await tx.customFieldDef.findMany();
+      for (const def of defs) {
+        if (!(def.key in w.customFields)) continue;
+        const value = w.customFields[def.key]!.trim();
+        if (value === "") {
+          await tx.customFieldValue.deleteMany({ where: { productId: pid, fieldId: def.id } });
+        } else {
+          await tx.customFieldValue.upsert({
+            where: { productId_fieldId: { productId: pid, fieldId: def.id } },
+            create: { productId: pid, fieldId: def.id, value },
+            update: { value },
+          });
+        }
+      }
+    }
+
+    if (w.type !== "variable") await tx.variation.deleteMany({ where: { productId: pid } });
+    return pid;
+  });
+}
+
+/** Replaces the product's variation set (update by id, create new, delete missing). */
+export async function setVariations(prisma: PrismaClient, productId: string, vs: VariationWrite[]) {
+  await prisma.$transaction(async (tx) => {
+    const keepIds = vs.map((v) => v.id).filter((x): x is string => !!x);
+    await tx.variation.deleteMany({ where: { productId, id: { notIn: keepIds } } });
+    for (const [position, v] of vs.entries()) {
+      const data = {
+        sku: v.sku,
+        regularPrice: v.regularPrice ?? null,
+        salePrice: v.salePrice ?? null,
+        manageStock: v.manageStock ?? false,
+        stockQuantity: v.manageStock ? v.stockQuantity ?? null : null,
+        stockStatus: v.stockStatus ?? "instock",
+        imageUrl: v.imageUrl ?? null,
+        position,
+      };
+      if (v.id) {
+        const prev = await tx.variation.findUniqueOrThrow({ where: { id: v.id } });
+        await tx.variation.update({
+          where: { id: v.id },
+          data: { ...data, imageWooId: prev.imageUrl === data.imageUrl ? prev.imageWooId : null },
+        });
+        await tx.variationOption.deleteMany({ where: { variationId: v.id } });
+        await tx.variationOption.createMany({ data: v.termIds.map((termId) => ({ variationId: v.id!, termId })) });
+      } else {
+        await tx.variation.create({
+          data: { ...data, productId, options: { create: v.termIds.map((termId) => ({ termId })) } },
+        });
+      }
+    }
+    await tx.product.update({ where: { id: productId }, data: { syncStatus: "pending" } });
+  });
+}
+
+export async function saveCategory(
+  prisma: PrismaClient,
+  id: string | null,
+  c: { name: string; slug: string; description: string; parentId: string | null },
+) {
+  if (id && c.parentId) {
+    // prevent cycles: the new parent must not be a descendant of this category
+    let cur: string | null = c.parentId;
+    while (cur) {
+      if (cur === id) throw new Error("A category cannot be moved under itself or its descendants");
+      cur = (await prisma.category.findUnique({ where: { id: cur }, select: { parentId: true } }))?.parentId ?? null;
+    }
+  }
+  const data = { ...c, syncStatus: "pending" };
+  return id ? prisma.category.update({ where: { id }, data }) : prisma.category.create({ data });
+}
+
+/** Creates/updates an attribute and sets its terms by name (order = position). */
+export async function saveAttribute(
+  prisma: PrismaClient,
+  id: string | null,
+  a: { name: string; slug: string; terms?: { name: string; slug: string }[] },
+) {
+  return prisma.$transaction(async (tx) => {
+    const attr = id
+      ? await tx.attribute.update({ where: { id }, data: { name: a.name, slug: a.slug, syncStatus: "pending" } })
+      : await tx.attribute.create({ data: { name: a.name, slug: a.slug, syncStatus: "pending" } });
+    if (a.terms) {
+      const slugs = a.terms.map((t) => t.slug);
+      await tx.attributeTerm.deleteMany({ where: { attributeId: attr.id, slug: { notIn: slugs } } });
+      for (const [position, t] of a.terms.entries()) {
+        await tx.attributeTerm.upsert({
+          where: { attributeId_slug: { attributeId: attr.id, slug: t.slug } },
+          create: { attributeId: attr.id, name: t.name, slug: t.slug, position },
+          update: { name: t.name, position },
+        });
+      }
+    }
+    return tx.attribute.findUniqueOrThrow({ where: { id: attr.id }, include: { terms: { orderBy: { position: "asc" } } } });
+  });
+}
