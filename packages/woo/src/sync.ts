@@ -3,6 +3,7 @@ import { loadProduct, type PrismaClient } from "@pim/db";
 import { WooClient, WooError, type WooCallLog } from "./client";
 import {
   MappingError,
+  staleMetaKeys,
   toWooAttribute,
   toWooCategory,
   toWooProduct,
@@ -209,6 +210,7 @@ export async function deleteAttributeRemote(ctx: SyncContext, attr: { id: string
 interface WooProductResponse {
   id: number;
   images: { id: number; src: string }[];
+  meta_data?: { key: string; value: unknown }[];
 }
 interface WooVariationResponse {
   id: number;
@@ -334,7 +336,13 @@ export async function syncProduct(ctx: SyncContext, productId: string, seen = ne
     await ensureDependencies(ctx, productId, seen);
     const p = (await loadProduct(ctx.prisma, productId))!;
 
-    const res = await upsertProduct(woo, p.wooId, p.sku, toWooProduct(p));
+    const body = toWooProduct(p);
+    const res = await upsertProduct(woo, p.wooId, p.sku, body);
+    // WooCommerce only upserts the meta it receives: blank pim_* values the PIM no longer has.
+    const stale = staleMetaKeys(res.meta_data, body.meta_data);
+    if (stale.length) {
+      await woo.put(`products/${res.id}`, { meta_data: stale.map((key) => ({ key, value: "" })) });
+    }
 
     // Remember media ids so images are not downloaded again on the next push.
     const images = await ctx.prisma.productImage.findMany({ where: { productId }, orderBy: { position: "asc" } });

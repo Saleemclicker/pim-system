@@ -123,3 +123,18 @@ export function toWooAttribute(a: Pick<Attribute, "name" | "slug">) {
 export function toWooTerm(t: Pick<Term, "name" | "slug">, menuOrder: number) {
   return { name: t.name, slug: t.slug, menu_order: menuOrder };
 }
+
+/**
+ * `pim_*` meta keys that WooCommerce still holds with a non-empty value but the PIM no longer sends
+ * (custom field cleared on the product, or field definition deleted). `pim_id` is never stale.
+ */
+export function staleMetaKeys(
+  remote: { key: string; value: unknown }[] | undefined,
+  sent: { key: string }[],
+): string[] {
+  const keep = new Set(sent.map((m) => m.key));
+  const stale = (remote ?? []).filter(
+    (m) => m.key.startsWith("pim_") && m.key !== "pim_id" && !keep.has(m.key) && m.value != null && m.value !== "",
+  );
+  return [...new Set(stale.map((m) => m.key))];
+}
