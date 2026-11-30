@@ -2,7 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { customFieldDefInput } from "@pim/core";
-import { errorText, prisma } from "@/lib/server";
+import { syncProduct } from "@pim/woo";
+import { errorText, prisma, syncContext } from "@/lib/server";
 
 function back(params: Record<string, string>): never {
   redirect(`/custom-fields?${new URLSearchParams(params)}`);
@@ -30,7 +31,17 @@ export async function saveFieldAction(form: FormData) {
 }
 
 export async function deleteFieldAction(form: FormData) {
-  await prisma.customFieldDef.delete({ where: { id: String(form.get("id")) } });
+  const id = String(form.get("id"));
+  const affected = await prisma.customFieldValue.findMany({ where: { fieldId: id }, select: { productId: true } });
+  await prisma.customFieldDef.delete({ where: { id } });
+  // Push affected products so the pim_<key> meta is blanked in WooCommerce (PIM is the source of truth).
+  const ctx = syncContext();
+  let failed = 0;
+  for (const { productId } of affected) if (!(await syncProduct(ctx, productId)).ok) failed++;
   revalidatePath("/custom-fields");
-  back({ msg: "Field deleted (its values were removed from all products)." });
+  back({
+    msg:
+      `Field deleted (its values were removed from ${affected.length} product(s)).` +
+      (failed ? ` ${failed} could not be updated in WooCommerce — see Sync log.` : ""),
+  });
 }

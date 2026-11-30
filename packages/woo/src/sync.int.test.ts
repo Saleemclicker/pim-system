@@ -132,6 +132,21 @@ describe("simple products", () => {
     expect(logs.some((l) => l.method === "PUT" && l.ok)).toBe(true);
   });
 
+  it("blanks a custom field in WooCommerce when it is cleared in the PIM", async () => {
+    const id = await product({ sku: `${P}-CF` }, { customFields: { brand: "Acme" } });
+    const r1 = await syncProduct(ctx, id);
+    expect(r1.ok).toBe(true);
+    await remember(id);
+    const p = await prisma.product.findUniqueOrThrow({ where: { id } });
+    const input = productInput.parse({ type: "simple", name: p.name, sku: p.sku, description: p.description, regularPrice: "10", images: [{ url: IMG, alt: "img" }] });
+    await saveProduct(prisma, id, { ...input, customFields: { brand: "" } });
+    const r2 = await syncProduct(ctx, id);
+    expect(r2.ok).toBe(true);
+    const remote = await woo.get<RemoteProduct>(`products/${r1.wooId}`);
+    const brand = remote.meta_data.find((m) => m.key === "pim_brand");
+    expect(brand?.value ?? "").toBe("");
+  });
+
   it("does not create a duplicate when the wooId mapping is lost (SKU fallback)", async () => {
     const id = await product({ sku: `${P}-LOST` });
     const first = await syncProduct(ctx, id);

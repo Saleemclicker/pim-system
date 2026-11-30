@@ -7,6 +7,7 @@ import {
   toWooProduct,
   toWooTerm,
   toWooVariation,
+  staleMetaKeys,
 } from "./mappers";
 
 describe("toWooProduct", () => {
@@ -113,5 +114,41 @@ describe("taxonomy mappers", () => {
   it("attribute and term", () => {
     expect(toWooAttribute(color)).toEqual({ name: "Color", slug: "color", type: "select", order_by: "menu_order", has_archives: false });
     expect(toWooTerm(color.terms[0]!, 3)).toEqual({ name: "Red", slug: "red", menu_order: 3 });
+  });
+});
+
+describe("staleMetaKeys", () => {
+  const sent = [{ key: "pim_id" }];
+  it("returns keys remote still holds that the PIM no longer sends", () => {
+    expect(staleMetaKeys([{ key: "pim_brand", value: "Acme" }], sent)).toEqual(["pim_brand"]);
+  });
+  it("ignores pim_id, non-pim keys and keys still sent", () => {
+    expect(
+      staleMetaKeys(
+        [
+          { key: "pim_id", value: "x" },
+          { key: "_edit_lock", value: "1:2" },
+          { key: "pim_color", value: "red" },
+        ],
+        [...sent, { key: "pim_color" }],
+      ),
+    ).toEqual([]);
+  });
+  it("ignores remote values already blank", () => {
+    expect(staleMetaKeys([{ key: "pim_brand", value: "" }], sent)).toEqual([]);
+  });
+  it("de-duplicates repeated keys", () => {
+    expect(
+      staleMetaKeys(
+        [
+          { key: "pim_brand", value: "A" },
+          { key: "pim_brand", value: "B" },
+        ],
+        sent,
+      ),
+    ).toEqual(["pim_brand"]);
+  });
+  it("handles an undefined remote", () => {
+    expect(staleMetaKeys(undefined, sent)).toEqual([]);
   });
 });

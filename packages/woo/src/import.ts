@@ -127,7 +127,7 @@ export async function importFromWoo(ctx: SyncContext): Promise<ImportSummary> {
 
     // Custom fields from pim_* meta
     for (const m of wp.meta_data) {
-      if (!m.key.startsWith("pim_") || m.key === "pim_id" || typeof m.value !== "string") continue;
+      if (!m.key.startsWith("pim_") || m.key === "pim_id" || typeof m.value !== "string" || m.value === "") continue;
       const key = m.key.slice(4);
       const def = await prisma.customFieldDef.upsert({
         where: { key },
