@@ -17,7 +17,8 @@
     "db:push": "npm run db:push -w @pim/db",
     "db:seed": "tsx scripts/seed.ts",
     "woo:up": "docker compose up -d",
-    "woo:setup": "docker compose --profile setup run --rm wpcli"
+    "woo:setup": "docker compose --profile setup run --rm wpcli",
+    "woo:home": "docker cp docker/store-home.php pimsystem-wordpress-1:/var/www/html/ && docker cp docker/store-home.css pimsystem-wordpress-1:/var/www/html/ && docker compose --profile setup run --rm -T --entrypoint wp wpcli eval-file store-home.php"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

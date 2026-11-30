@@ -27,3 +27,12 @@ export async function nav(page: Page, name: string) {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 }
+
+/** Opens the product's delete confirmation (native modal <dialog>) and confirms it. */
+export async function confirmDelete(page: Page) {
+  await page.getByRole("button", { name: "Delete product" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("WooCommerce trash");
+  await dialog.getByRole("button", { name: "Delete product" }).click();
+}

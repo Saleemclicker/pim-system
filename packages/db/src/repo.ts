@@ -97,6 +97,18 @@ export async function saveProduct(prisma: PrismaClient, id: string | null, w: Pr
       }
     }
 
+    if (w.type === "grouped") {
+      const parents = await tx.groupedChild.findMany({
+        where: { childId: pid },
+        select: { parent: { select: { sku: true } } },
+      });
+      if (parents.length) {
+        throw new Error(
+          `This product is listed in grouped product(s) ${parents.map((p) => p.parent.sku).join(", ")}, so it cannot become a grouped product itself`,
+        );
+      }
+    }
+
     if (w.childIds) {
       await tx.groupedChild.deleteMany({ where: { parentId: pid } });
       const ids = [...new Set(w.childIds)].filter((c) => c !== pid);
@@ -192,41 +204,84 @@ export async function saveCategory(
   return id ? prisma.category.update({ where: { id }, data }) : prisma.category.create({ data });
 }
 
-/** Creates/updates an attribute and sets its terms by name (order = position). */
+/** Thrown by saveAttribute when terms that products still use would be deleted without confirmation. */
+export class TermsInUseError extends Error {
+  constructor(public readonly terms: { name: string; products: number }[]) {
+    super(
+      `Terms still in use: ${terms.map((t) => `"${t.name}" (${t.products} product${t.products === 1 ? "" : "s"})`).join(", ")}. ` +
+        `Removing them strips the option from those products and their variations. Confirm to remove them anyway.`,
+    );
+    this.name = "TermsInUseError";
+  }
+}
+
+export interface AttributeTermWrite {
+  name: string;
+  slug: string;
+  /** Slug of an existing term this one replaces: the row is renamed in place, so products and variations keep it. */
+  renameFrom?: string;
+}
+
+/**
+ * Creates/updates an attribute and sets its terms (order = position). Terms are matched by slug.
+ * A term with `renameFrom` is renamed in place. Terms missing from the list are deleted, but if
+ * products still use them the save is refused unless `removeInUse` is set.
+ */
 export async function saveAttribute(
   prisma: PrismaClient,
   id: string | null,
-  a: { name: string; slug: string; terms?: { name: string; slug: string }[] },
+  a: { name: string; slug: string; terms?: AttributeTermWrite[] },
+  opts: { removeInUse?: boolean } = {},
 ) {
   return prisma.$transaction(async (tx) => {
     const attr = id
       ? await tx.attribute.update({ where: { id }, data: { name: a.name, slug: a.slug, syncStatus: "pending" } })
       : await tx.attribute.create({ data: { name: a.name, slug: a.slug, syncStatus: "pending" } });
     if (a.terms) {
-      const slugs = a.terms.map((t) => t.slug);
-      const removed = await tx.attributeTerm.findMany({
-        where: { attributeId: attr.id, slug: { notIn: slugs } },
-        select: { id: true },
-      });
-      if (removed.length) {
-        const termIds = removed.map((t) => t.id);
+      const usersOf = async (termIds: string[]) => {
         const viaProduct = await tx.productAttributeTerm.findMany({
           where: { termId: { in: termIds } },
-          select: { productAttribute: { select: { productId: true } } },
+          select: { termId: true, productAttribute: { select: { productId: true } } },
         });
         const viaVariation = await tx.variationOption.findMany({
           where: { termId: { in: termIds } },
-          select: { variation: { select: { productId: true } } },
+          select: { termId: true, variation: { select: { productId: true } } },
         });
-        const productIds = [
-          ...new Set([
-            ...viaProduct.map((x) => x.productAttribute.productId),
-            ...viaVariation.map((x) => x.variation.productId),
-          ]),
-        ];
-        if (productIds.length) {
-          await tx.product.updateMany({ where: { id: { in: productIds }, syncStatus: "synced" }, data: { syncStatus: "pending" } });
+        const byTerm = new Map<string, Set<string>>();
+        const add = (termId: string, productId: string) => byTerm.set(termId, (byTerm.get(termId) ?? new Set()).add(productId));
+        viaProduct.forEach((x) => add(x.termId, x.productAttribute.productId));
+        viaVariation.forEach((x) => add(x.termId, x.variation.productId));
+        return byTerm;
+      };
+      const markPending = (productIds: string[]) =>
+        productIds.length
+          ? tx.product.updateMany({ where: { id: { in: productIds }, syncStatus: "synced" }, data: { syncStatus: "pending" } })
+          : Promise.resolve();
+
+      // Renames first, in place, so the term row (and everything that references it) survives.
+      for (const t of a.terms) {
+        if (!t.renameFrom || t.renameFrom === t.slug) continue;
+        const old = await tx.attributeTerm.findUnique({ where: { attributeId_slug: { attributeId: attr.id, slug: t.renameFrom } } });
+        const clash = await tx.attributeTerm.findUnique({ where: { attributeId_slug: { attributeId: attr.id, slug: t.slug } } });
+        if (!old) continue;
+        if (clash) throw new Error(`Cannot rename "${old.name}" to "${t.name}": a term with that name already exists`);
+        await tx.attributeTerm.update({ where: { id: old.id }, data: { name: t.name, slug: t.slug } });
+        const users = await usersOf([old.id]);
+        await markPending([...(users.get(old.id) ?? [])]);
+      }
+
+      const slugs = a.terms.map((t) => t.slug);
+      const removed = await tx.attributeTerm.findMany({
+        where: { attributeId: attr.id, slug: { notIn: slugs } },
+        select: { id: true, name: true },
+      });
+      if (removed.length) {
+        const users = await usersOf(removed.map((t) => t.id));
+        const inUse = removed.filter((t) => users.get(t.id)?.size);
+        if (inUse.length && !opts.removeInUse) {
+          throw new TermsInUseError(inUse.map((t) => ({ name: t.name, products: users.get(t.id)!.size })));
         }
+        await markPending([...new Set([...users.values()].flatMap((s) => [...s]))]);
       }
       await tx.attributeTerm.deleteMany({ where: { attributeId: attr.id, slug: { notIn: slugs } } });
       for (const [position, t] of a.terms.entries()) {

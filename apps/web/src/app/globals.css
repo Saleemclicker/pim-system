@@ -1,21 +1,157 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Design tokens. Components use semantic Tailwind colours (bg-surface, text-fg-muted,
+ * bg-success-soft…) that resolve to the CSS custom properties below, so light and dark
+ * themes are switched in one place. The theme is the `data-theme` attribute on <html>,
+ * set before first paint by the inline script in the root layout (saved choice, else the
+ * OS `prefers-color-scheme`) and flipped by the ThemeToggle. `color-scheme` lets native
+ * controls and scrollbars follow it. Palette: white / dark grey neutrals with a green accent.
+ */
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7ff;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #4f46e5;
-  --color-brand-700: #4338ca;
+
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-4: var(--surface-4);
+  --color-line-soft: var(--line-soft);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-faint: var(--fg-faint);
+  --color-link: var(--link);
+  --color-side: var(--side);
+  --color-accent: var(--accent);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-line: var(--success-line);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-line: var(--danger-line);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-line: var(--warning-line);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-soft: var(--brand-soft);
 }
 
 :root {
   color-scheme: light;
+
+  /* Light theme: white canvas, neutral greys, green brand */
+  --page: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f7f8f8;
+  --surface-3: #f0f2f2;
+  --surface-4: #e1e5e4;
+  --line-soft: #eceeee;
+  --line: #dfe3e2;
+  --line-strong: #7b8683; /* ≥3:1 against surface: input borders are component boundaries */
+  --fg: #151a18;
+  --fg-2: #2d3633;
+  --fg-3: #424c48;
+  --fg-muted: #57615e;
+  --fg-faint: #5f6966; /* ≥4.5:1 on white */
+  --link: #15803d;
+  --focus: #15803d;
+  --side: #14201a;
+
+  --brand-50: #ecfdf3;
+  --brand-100: #d3f5e0;
+  --brand-500: #16a34a;
+  --brand-600: #15803d;
+  --brand-700: #116b33;
+  --brand-fg: #15803d;
+  --brand-soft: #e6f7ec;
+  --accent: #4ade80;
+
+  --success: #047857;
+  --success-soft: color-mix(in oklab, var(--color-emerald-500) 10%, white);
+  --success-line: color-mix(in oklab, var(--color-emerald-500) 35%, white);
+  --danger: #b4351b;
+  --danger-soft: color-mix(in oklab, #f4795e 14%, white);
+  --danger-line: color-mix(in oklab, #f4795e 50%, white);
+  --warning: #8a5a00;
+  --warning-soft: color-mix(in oklab, #fdb900 16%, white);
+  --warning-line: color-mix(in oklab, #fdb900 55%, white);
+  --info: #0369a1;
+  --info-soft: color-mix(in oklab, var(--color-sky-500) 10%, white);
+  --violet: #6d28d9;
+  --violet-soft: color-mix(in oklab, var(--color-violet-500) 10%, white);
+
+  --scrollbar-thumb: #8a9591;
+  --scrollbar-track: #eceeee;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  accent-color: var(--brand-600);
+
+  /* Dark theme: dark-grey canvas, brighter green brand */
+  &[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #1c1e1f;
+    --surface: #26292b;
+    --surface-2: #2b2f31;
+    --surface-3: #323638;
+    --surface-4: #3d4244;
+    --line-soft: #2e3234;
+    --line: #3a3f41;
+    --line-strong: #78827f;
+    --fg: #eceeed;
+    --fg-2: #d6dad8;
+    --fg-3: #bcc3c0;
+    --fg-muted: #9ca5a2;
+    --fg-faint: #8f9996;
+    --link: #4ade80;
+    --focus: #4ade80;
+    --side: #111314;
+
+    --brand-50: #1e3a2a;
+    --brand-100: #24472f;
+    --brand-500: #22c55e;
+    --brand-600: #16a34a;
+    --brand-700: #15803d;
+    --brand-fg: #86efac;
+    --brand-soft: color-mix(in oklab, #22c55e 20%, #26292b);
+
+    --success: #6ee7b7;
+    --success-soft: color-mix(in oklab, var(--color-emerald-500) 16%, #26292b);
+    --success-line: color-mix(in oklab, var(--color-emerald-500) 45%, #26292b);
+    --danger: #ff9d86;
+    --danger-soft: color-mix(in oklab, #f4795e 18%, #26292b);
+    --danger-line: color-mix(in oklab, #f4795e 50%, #26292b);
+    --warning: #ffd04d;
+    --warning-soft: color-mix(in oklab, #fdb900 16%, #26292b);
+    --warning-line: color-mix(in oklab, #fdb900 48%, #26292b);
+    --info: #7dd3fc;
+    --info-soft: color-mix(in oklab, var(--color-sky-500) 16%, #26292b);
+    --violet: #c4b5fd;
+    --violet-soft: color-mix(in oklab, var(--color-violet-500) 18%, #26292b);
+
+    --scrollbar-thumb: #5d6664;
+    --scrollbar-track: #26292b;
+  }
 }
 
 body {
-  background: #f6f7fb;
-  color: #0f172a;
+  background: var(--page);
+  color: var(--fg);
 }
 
 /* In @layer base so utility classes (w-24, min-w-40…) can override these defaults. */
@@ -27,14 +163,99 @@ body {
   input[type="search"],
   select,
   textarea {
-    @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+    @apply w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-fg shadow-xs transition-colors;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--fg-faint);
   }
 
   input[type="checkbox"] {
-    @apply size-4 rounded border-slate-300 accent-brand-600;
+    @apply size-4 rounded;
   }
 
   label {
     @apply text-sm;
+  }
+
+  /* Clear keyboard focus everywhere (WCAG 2.4.7 / 1.4.11), never on mouse click. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  :where(input, select, textarea):focus-visible {
+    outline-offset: 1px;
+    border-color: var(--focus);
+  }
+
+  /* Validation feedback only after the user has interacted with the field. */
+  :where(input, select, textarea):user-invalid,
+  :where(input, select, textarea)[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+  .user-invalid-msg {
+    display: none;
+  }
+  .field:has(:user-invalid) .user-invalid-msg,
+  .field:has([data-error][aria-invalid="true"]) .user-invalid-msg {
+    display: flex;
+  }
+  .field:has(:user-invalid) .field-hint {
+    display: none;
+  }
+}
+
+/* Native modal dialog (confirmations). */
+dialog.modal {
+  margin: auto;
+  max-width: min(28rem, calc(100vw - 2rem));
+  border-radius: 0.875rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  padding: 0;
+  box-shadow: 0 24px 48px -12px rgb(0 0 0 / 0.35);
+  /* Keep scroll gestures from reaching the page underneath. */
+  overscroll-behavior: contain;
+}
+dialog.modal::backdrop {
+  background-color: rgb(0 0 0 / 0.55);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.modal[open] {
+    animation: modal-in 180ms ease-out both;
+  }
+}
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+/* Hides content visually but keeps it in the accessibility tree. */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Windows High Contrast: badges are drawn with box-shadow rings, which forced colors remove. */
+@media (forced-colors: active) {
+  [data-badge] {
+    border: 1px solid CanvasText;
+  }
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline-color: Highlight;
   }
 }

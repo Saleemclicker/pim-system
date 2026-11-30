@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { productInput, slugify, type ParsedCsvRow, type Product } from "@pim/core";
+import { productInput, slugifyOrHash, STOCK_STATUSES, type ParsedCsvRow, type Product } from "@pim/core";
 import { loadProduct } from "./mapping";
 import { saveProduct, setVariations, type VariationWrite } from "./repo";
 
@@ -21,8 +21,9 @@ const message = (e: unknown) => {
 };
 
 async function uniqueSlug(prisma: PrismaClient, base: string) {
-  let slug = base || "category";
-  for (let i = 2; await prisma.category.findUnique({ where: { slug } }); i++) slug = `${base}-${i}`;
+  const root = base || "category";
+  let slug = root;
+  for (let i = 2; await prisma.category.findUnique({ where: { slug } }); i++) slug = `${root}-${i}`;
   return slug;
 }
 
@@ -34,7 +35,7 @@ async function resolveCategoryPath(prisma: PrismaClient, path: string, cache: Ma
     const found: { id: string } | null = await prisma.category.findFirst({ where: { name, parentId } });
     parentId = found
       ? found.id
-      : (await prisma.category.create({ data: { name, slug: await uniqueSlug(prisma, slugify(name)), parentId, syncStatus: "pending" } })).id;
+      : (await prisma.category.create({ data: { name, slug: await uniqueSlug(prisma, slugifyOrHash(name)), parentId, syncStatus: "pending" } })).id;
   }
   cache.set(path, parentId!);
   return parentId!;
@@ -42,13 +43,13 @@ async function resolveCategoryPath(prisma: PrismaClient, path: string, cache: Ma
 
 /** Finds an attribute by name/slug (creating it) and returns term ids for the values (creating terms). */
 async function resolveAttribute(prisma: PrismaClient, name: string, values: string[]) {
-  const slug = slugify(name).slice(0, 28);
+  const slug = slugifyOrHash(name).slice(0, 28);
   let attr =
     (await prisma.attribute.findFirst({ where: { name } })) ?? (await prisma.attribute.findUnique({ where: { slug } }));
   attr ??= await prisma.attribute.create({ data: { name, slug, syncStatus: "pending" } });
   const termIds: string[] = [];
   for (const value of values) {
-    const tslug = slugify(value);
+    const tslug = slugifyOrHash(value);
     const existing =
       (await prisma.attributeTerm.findFirst({ where: { attributeId: attr.id, name: value } })) ??
       (await prisma.attributeTerm.findUnique({ where: { attributeId_slug: { attributeId: attr.id, slug: tslug } } }));
@@ -98,6 +99,8 @@ export async function importCsvRows(prisma: PrismaClient, rows: ParsedCsvRow[]):
       for (const [col, key] of Object.entries(FIELD)) if (row.present.has(col)) raw[key] = row[key];
       if (!existing && !row.present.has("type")) raw.type = "simple";
       if (row.present.has("images")) raw.images = row.images.map((url) => ({ url, alt: "" }));
+      // Validate before resolving categories/attributes so a bad row leaves no orphan taxonomy rows behind.
+      productInput.parse({ ...raw, categoryIds: [] });
       if (row.present.has("categories")) {
         raw.categoryIds = [];
         for (const path of row.categories) (raw.categoryIds as string[]).push(await resolveCategoryPath(prisma, path, catCache));
@@ -154,6 +157,12 @@ export async function importCsvRows(prisma: PrismaClient, rows: ParsedCsvRow[]):
         if ([r.regularPrice, r.salePrice].some((x) => x !== "" && !/^\d+(\.\d{1,2})?$/.test(x))) {
           throw new Error("price must be a number like 19.99");
         }
+        if (r.present.has("stock_quantity") && r.stockQuantity !== "" && !/^\d+$/.test(r.stockQuantity.trim())) {
+          throw new Error("stock_quantity must be a whole number");
+        }
+        if (r.present.has("stock_status") && r.stockStatus && !(STOCK_STATUSES as readonly string[]).includes(r.stockStatus)) {
+          throw new Error(`stock_status must be one of ${STOCK_STATUSES.join(", ")}`);
+        }
         const termIds: string[] = [];
         for (const a of r.attributes) termIds.push(...(await resolveAttribute(prisma, a.name, a.values)).termIds);
         writes.set(r.sku, {
@@ -162,7 +171,7 @@ export async function importCsvRows(prisma: PrismaClient, rows: ParsedCsvRow[]):
           regularPrice: r.present.has("regular_price") ? money(r.regularPrice) : prev?.regularPrice ?? null,
           salePrice: r.present.has("sale_price") ? money(r.salePrice) : prev?.salePrice ?? null,
           manageStock: r.present.has("manage_stock") ? ["1", "true", "yes"].includes(r.manageStock.toLowerCase()) : prev?.manageStock ?? false,
-          stockQuantity: r.present.has("stock_quantity") && r.stockQuantity !== "" ? Number(r.stockQuantity) : prev?.stockQuantity ?? null,
+          stockQuantity: r.present.has("stock_quantity") && r.stockQuantity !== "" ? Number(r.stockQuantity.trim()) : prev?.stockQuantity ?? null,
           stockStatus: (r.present.has("stock_status") && r.stockStatus ? r.stockStatus : prev?.stockStatus ?? "instock") as VariationWrite["stockStatus"],
           imageUrl: r.present.has("images") ? r.images[0] ?? null : prev?.imageUrl ?? null,
           termIds: r.present.has("attributes") ? termIds : prev?.termIds ?? [],
@@ -181,19 +190,31 @@ export async function importCsvRows(prisma: PrismaClient, rows: ParsedCsvRow[]):
 
   // 3. Grouped links (children may appear later in the file than their parent)
   for (const row of rows.filter((r) => r.type === "grouped" && r.present.has("children"))) {
-    const parent = await prisma.product.findUnique({ where: { sku: row.sku } });
-    if (!parent) continue;
-    const children = await prisma.product.findMany({ where: { sku: { in: row.children } }, select: { id: true, sku: true } });
-    const missing = row.children.filter((s) => !children.some((c) => c.sku === s));
-    if (missing.length) result.errors.push({ sku: row.sku, message: `Unknown linked products: ${missing.join(", ")}` });
-    const ordered = row.children.map((s) => children.find((c) => c.sku === s)).filter((c): c is { id: string; sku: string } => !!c);
-    await prisma.groupedChild.deleteMany({ where: { parentId: parent.id } });
-    await prisma.groupedChild.createMany({
-      data: ordered.filter((c) => c.id !== parent.id).map((c, position) => ({ parentId: parent.id, childId: c.id, position })),
-    });
-    touched.add(parent.id);
+    try {
+      const parent = await prisma.product.findUnique({ where: { sku: row.sku } });
+      if (!parent || parent.type !== "grouped") {
+        result.errors.push({ sku: row.sku, message: "Grouped product was not imported, so its linked products were skipped" });
+        continue;
+      }
+      const wanted = [...new Set(row.children)].filter((s) => s !== row.sku);
+      const children = await prisma.product.findMany({ where: { sku: { in: wanted } }, select: { id: true, sku: true, type: true } });
+      const missing = wanted.filter((s) => !children.some((c) => c.sku === s));
+      if (missing.length) result.errors.push({ sku: row.sku, message: `Unknown linked products: ${missing.join(", ")}` });
+      const nested = children.filter((c) => c.type === "grouped").map((c) => c.sku);
+      if (nested.length) {
+        result.errors.push({ sku: row.sku, message: `A grouped product cannot contain grouped products: ${nested.join(", ")}` });
+        continue;
+      }
+      const ordered = wanted.map((s) => children.find((c) => c.sku === s)).filter((c): c is NonNullable<typeof c> => !!c);
+      await prisma.$transaction([
+        prisma.groupedChild.deleteMany({ where: { parentId: parent.id } }),
+        prisma.groupedChild.createMany({ data: ordered.map((c, position) => ({ parentId: parent.id, childId: c.id, position })) }),
+      ]);
+      touched.add(parent.id);
+    } catch (e) {
+      result.errors.push({ sku: row.sku, message: `Linked products: ${message(e)}` });
+    }
   }
-
   result.productIds = [...touched];
   return result;
 }

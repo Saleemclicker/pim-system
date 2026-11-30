@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RefreshCw, Trash2 } from "lucide-react";
+import { ConfirmButton } from "@/components/confirm-button";
 import { Button, buttonClass, Card, EmptyState, Field, Flash, PageHeader, SyncBadge } from "@/components/ui";
 import { prisma } from "@/lib/server";
 import { deleteAttributeAction, retryAttributeAction, saveAttributeAction } from "./actions";
@@ -25,25 +26,25 @@ export default async function AttributesPage({ searchParams }: { searchParams: P
           {attributes.length === 0 ? (
             <EmptyState>No attributes yet. Add Color, Size, Material…</EmptyState>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-line-soft">
               {attributes.map((a) => (
                 <li key={a.id} data-testid="attribute-row" className="flex items-start gap-3 py-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium">
-                      {a.name} <span className="ml-1 font-mono text-xs font-normal text-slate-400">pa_{a.slug}</span>
+                      {a.name} <span className="ml-1 font-mono text-xs font-normal text-fg-faint">pa_{a.slug}</span>
                     </p>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {a.terms.map((t) => (
-                        <span key={t.id} className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
+                        <span key={t.id} className="rounded-md bg-surface-3 px-2 py-0.5 text-xs text-fg-2">
                           {t.name}
                         </span>
                       ))}
-                      {a.terms.length === 0 && <span className="text-xs text-slate-400">no terms</span>}
+                      {a.terms.length === 0 && <span className="text-xs text-fg-faint">no terms</span>}
                     </div>
-                    <p className="mt-1.5 text-xs text-slate-500">
+                    <p className="mt-1.5 text-xs text-fg-muted">
                       Used by {a._count.products} products{a.wooId ? ` · Woo #${a.wooId}` : ""}
                     </p>
-                    {a.syncError && <p className="text-xs text-red-600">{a.syncError}</p>}
+                    {a.syncError && <p className="text-xs text-danger">{a.syncError}</p>}
                   </div>
                   <SyncBadge status={a.syncStatus} title={a.syncError} />
                   {a.syncStatus !== "synced" && (
@@ -57,12 +58,17 @@ export default async function AttributesPage({ searchParams }: { searchParams: P
                   <Link href={`/attributes?edit=${a.id}`} className={buttonClass("ghost", "px-2.5 py-1.5")}>
                     Edit
                   </Link>
-                  <form action={deleteAttributeAction}>
-                    <input type="hidden" name="id" value={a.id} />
-                    <button className={buttonClass("ghost", "px-2 text-red-600")} aria-label={`Delete ${a.name}`}>
-                      <Trash2 className="size-4" />
-                    </button>
-                  </form>
+                  <ConfirmButton
+                    action={deleteAttributeAction}
+                    fields={{ id: a.id }}
+                    title={`Delete attribute “${a.name}”?`}
+                    message="The attribute and all its terms are deleted in WooCommerce too. Attributes still used by products cannot be deleted."
+                    triggerLabel={`Delete ${a.name}`}
+                    triggerVariant="ghost"
+                    triggerClassName="px-2 text-danger"
+                  >
+                    <Trash2 className="size-4" aria-hidden />
+                  </ConfirmButton>
                 </li>
               ))}
             </ul>
@@ -80,10 +86,16 @@ export default async function AttributesPage({ searchParams }: { searchParams: P
             <Field
               label="Terms (one per line)"
               htmlFor="attr-terms"
-              hint="Order here = display order in the shop. Removing a term removes it from WooCommerce."
+              hint="Order here = display order in the shop. To rename a term keep its products with: Old name => New name. Removing a term removes it from WooCommerce."
             >
               <textarea id="attr-terms" name="terms" rows={6} defaultValue={editing?.terms.map((t) => t.name).join("\n")} />
             </Field>
+            {editing && (
+              <label className="flex items-start gap-2 text-sm text-fg-2">
+                <input type="checkbox" name="removeInUse" className="mt-0.5" />
+                <span>Also remove terms that products still use (strips them from those products and variations)</span>
+              </label>
+            )}
             <div className="flex gap-2">
               <Button type="submit">{editing ? "Save attribute" : "Add attribute"}</Button>
               {editing && (

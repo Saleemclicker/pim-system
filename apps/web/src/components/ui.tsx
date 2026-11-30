@@ -1,13 +1,15 @@
 import clsx from "clsx";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { Children, cloneElement, isValidElement, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from "react";
 import type { SyncStatus } from "@pim/core";
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+      <div className="min-w-0">
+        {/* Fluid type: scales with the viewport but stays within 1.375–1.75rem (zoom-safe). */}
+        <h1 className="text-[clamp(1.375rem,1.1rem+1vw,1.75rem)] font-semibold tracking-tight text-fg">{title}</h1>
+        {subtitle && <p className="mt-1 max-w-prose text-sm text-fg-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -16,10 +18,10 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 
 export function Card({ children, className, title, actions }: { children: ReactNode; className?: string; title?: ReactNode; actions?: ReactNode }) {
   return (
-    <section className={clsx("rounded-xl border border-slate-200 bg-white shadow-sm", className)}>
+    <section className={clsx("rounded-xl border border-line bg-surface shadow-sm", className)}>
       {(title || actions) && (
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
-          {title && <h2 className="text-sm font-semibold text-slate-800">{title}</h2>}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-5 py-3">
+          {title && <h2 className="text-sm font-semibold text-fg">{title}</h2>}
           {actions}
         </div>
       )}
@@ -30,14 +32,21 @@ export function Card({ children, className, title, actions }: { children: ReactN
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 const variants: Record<Variant, string> = {
-  primary: "bg-brand-600 text-white hover:bg-brand-700 shadow-sm",
-  secondary: "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 shadow-xs",
-  danger: "border border-red-200 bg-white text-red-600 hover:bg-red-50",
-  ghost: "text-slate-600 hover:bg-slate-100",
+  primary: "bg-brand-600 text-white shadow-sm hover:bg-brand-700 hover:shadow-md",
+  secondary: "border border-line-strong bg-surface text-fg-2 shadow-xs hover:bg-surface-2 hover:shadow-sm",
+  danger: "border border-danger-line bg-surface text-danger hover:bg-danger-soft",
+  ghost: "text-fg-3 hover:bg-surface-3 hover:text-fg",
 };
+/**
+ * Every state looks different: hover (colour/shadow), press (scale), keyboard focus (global
+ * :focus-visible outline). Motion is dropped for users who prefer reduced motion.
+ */
 export const buttonClass = (variant: Variant = "primary", className?: string) =>
   clsx(
-    "inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
+    "inline-flex cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium",
+    "transition-[background-color,box-shadow,color,scale] duration-150 ease-out active:scale-[0.97]",
+    "motion-reduce:transition-none motion-reduce:active:scale-100",
+    "disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100",
     variants[variant],
     className,
   );
@@ -46,31 +55,76 @@ export function Button({ variant = "primary", className, ...props }: ButtonHTMLA
   return <button className={buttonClass(variant, className)} {...props} />;
 }
 
-export function Field({ label, htmlFor, hint, error, children, className }: { label: string; htmlFor: string; hint?: ReactNode; error?: string; children: ReactNode; className?: string }) {
+/**
+ * Label + control + hint/error. Server-side errors are linked to the control with
+ * aria-invalid/aria-describedby; `invalidMessage` is shown only once the user has interacted
+ * with a native-validated control (:user-invalid), never on page load.
+ */
+export function Field({
+  label,
+  htmlFor,
+  hint,
+  error,
+  invalidMessage,
+  children,
+  className,
+}: {
+  label: string;
+  htmlFor: string;
+  hint?: ReactNode;
+  error?: string;
+  invalidMessage?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  const errorId = `${htmlFor}-error`;
+  const invalidId = `${htmlFor}-invalid`;
+  const only = Children.only(children);
+  const control = isValidElement(only)
+    ? cloneElement(only as ReactElement<Record<string, unknown>>, {
+        ...(error ? { "aria-invalid": true, "aria-describedby": errorId } : {}),
+        ...(invalidMessage && !error ? { "data-error": invalidId } : {}),
+      })
+    : only;
   return (
-    <div className={clsx("space-y-1.5", className)}>
-      <label htmlFor={htmlFor} className="block font-medium text-slate-700">
+    <div className={clsx("field space-y-1.5", className)}>
+      <label htmlFor={htmlFor} className="block font-medium text-fg-2">
         {label}
       </label>
-      {children}
-      {hint && !error && <p className="text-xs text-slate-500">{hint}</p>}
-      {error && <p className="text-xs font-medium text-red-600">{error}</p>}
+      {control}
+      {hint && !error && <p className="field-hint text-xs text-fg-muted">{hint}</p>}
+      {invalidMessage && !error && (
+        <p id={invalidId} className="user-invalid-msg items-center gap-1 text-xs font-medium text-danger">
+          <AlertCircle aria-hidden className="size-3.5 shrink-0" />
+          {invalidMessage}
+        </p>
+      )}
+      {error && (
+        <p id={errorId} className="flex items-center gap-1 text-xs font-medium text-danger">
+          <AlertCircle aria-hidden className="size-3.5 shrink-0" />
+          {error}
+        </p>
+      )}
     </div>
   );
 }
 
 const syncStyles: Record<SyncStatus, { label: string; className: string; dot: string }> = {
-  synced: { label: "Synced", className: "bg-emerald-50 text-emerald-700 ring-emerald-200", dot: "bg-emerald-500" },
-  pending: { label: "Pending", className: "bg-amber-50 text-amber-700 ring-amber-200", dot: "bg-amber-500" },
-  error: { label: "Error", className: "bg-red-50 text-red-700 ring-red-200", dot: "bg-red-500" },
-  never: { label: "Not synced", className: "bg-slate-100 text-slate-600 ring-slate-200", dot: "bg-slate-400" },
+  synced: { label: "Synced", className: "bg-success-soft text-success ring-success-line", dot: "bg-emerald-500" },
+  pending: { label: "Pending", className: "bg-warning-soft text-warning ring-warning-line", dot: "bg-amber-500" },
+  error: { label: "Error", className: "bg-danger-soft text-danger ring-danger-line", dot: "bg-red-500" },
+  never: { label: "Not synced", className: "bg-surface-3 text-fg-3 ring-line", dot: "bg-slate-400" },
 };
 
 export function SyncBadge({ status, title }: { status: string; title?: string | null }) {
   const s = syncStyles[(status as SyncStatus) in syncStyles ? (status as SyncStatus) : "never"];
   return (
-    <span title={title ?? undefined} className={clsx("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", s.className)}>
-      <span className={clsx("size-1.5 rounded-full", s.dot)} />
+    <span
+      data-badge
+      title={title ?? undefined}
+      className={clsx("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", s.className)}
+    >
+      <span aria-hidden className={clsx("size-1.5 rounded-full", s.dot)} />
       {s.label}
     </span>
   );
@@ -78,12 +132,16 @@ export function SyncBadge({ status, title }: { status: string; title?: string | 
 
 export function Pill({ children, tone = "slate" }: { children: ReactNode; tone?: "slate" | "brand" | "violet" | "sky" }) {
   const tones = {
-    slate: "bg-slate-100 text-slate-700",
-    brand: "bg-brand-50 text-brand-700",
-    violet: "bg-violet-50 text-violet-700",
-    sky: "bg-sky-50 text-sky-700",
+    slate: "bg-surface-3 text-fg-2",
+    brand: "bg-brand-soft text-brand-fg",
+    violet: "bg-violet-soft text-violet",
+    sky: "bg-info-soft text-info",
   };
-  return <span className={clsx("inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium", tones[tone])}>{children}</span>;
+  return (
+    <span data-badge className={clsx("inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium", tones[tone])}>
+      {children}
+    </span>
+  );
 }
 
 export function TypePill({ type }: { type: string }) {
@@ -94,29 +152,41 @@ export function CompletenessBar({ score }: { score: number }) {
   const color = score === 100 ? "bg-emerald-500" : score >= 60 ? "bg-amber-500" : "bg-red-500";
   return (
     <div className="flex items-center gap-2">
-      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200">
+      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-4" aria-hidden>
         <div className={clsx("h-full rounded-full", color)} style={{ width: `${score}%` }} />
       </div>
-      <span className="text-xs tabular-nums text-slate-600">{score}%</span>
+      <span className="text-xs tabular-nums text-fg-3">{score}%</span>
     </div>
   );
 }
 
+/** Result banner: icon + text, so success/failure is never conveyed by colour alone. */
 export function Flash({ message, tone = "success" }: { message?: string | null; tone?: "success" | "error" }) {
   if (!message) return null;
+  const Icon = tone === "success" ? CheckCircle2 : AlertCircle;
   return (
     <p
-      role="status"
+      role={tone === "success" ? "status" : "alert"}
       className={clsx(
-        "mb-6 rounded-lg border px-4 py-3 text-sm",
-        tone === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800",
+        "mb-6 flex items-start gap-2 rounded-lg border px-4 py-3 text-sm",
+        tone === "success" ? "border-success-line bg-success-soft text-success" : "border-danger-line bg-danger-soft text-danger",
       )}
     >
-      {message}
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span>{message}</span>
     </p>
   );
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {
-  return <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">{children}</div>;
+  return <div className="rounded-lg border border-dashed border-line-strong p-8 text-center text-sm text-fg-muted">{children}</div>;
+}
+
+/** Horizontally scrollable table wrapper that keyboard users can focus and scroll. */
+export function TableRegion({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div role="region" aria-label={label} tabIndex={0} className={clsx("overflow-x-auto", className)}>
+      {children}
+    </div>
+  );
 }

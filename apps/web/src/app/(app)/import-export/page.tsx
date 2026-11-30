@@ -22,7 +22,7 @@ export default async function ImportExportPage({ searchParams }: { searchParams:
       <Flash message={sp.error} tone="error" />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Export">
-          <p className="mb-4 text-sm text-slate-600">One row per product and per variation, including categories, images, attributes and custom fields.</p>
+          <p className="mb-4 text-sm text-fg-3">One row per product and per variation, including categories, images, attributes and custom fields.</p>
           <a href="/api/export" download className={buttonClass("secondary")}>
             <Download className="size-4" /> Export CSV
           </a>
@@ -30,8 +30,8 @@ export default async function ImportExportPage({ searchParams }: { searchParams:
         <Card title="Import">
           <form action={importCsvAction} className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="csv-file" className="block font-medium text-slate-700">CSV file</label>
-              <input id="csv-file" name="file" type="file" accept=".csv,text/csv" required className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium" />
+              <label htmlFor="csv-file" className="block font-medium text-fg-2">CSV file</label>
+              <input id="csv-file" name="file" type="file" accept=".csv,text/csv" required className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-surface-3 file:px-3 file:py-2 file:text-sm file:font-medium" />
             </div>
             <SubmitButton pendingText="Importing & syncing…">
               <Upload className="size-4" /> Import CSV
@@ -39,7 +39,7 @@ export default async function ImportExportPage({ searchParams }: { searchParams:
           </form>
         </Card>
         <Card title="Format" className="lg:col-span-2">
-          <div className="space-y-3 text-sm text-slate-600">
+          <div className="space-y-3 text-sm text-fg-3">
             <p>
               Columns: <span className="font-mono text-xs">{[...CSV_COLUMNS, ...fields.map((f) => `meta:${f.key}`)].join(", ")}</span>
             </p>

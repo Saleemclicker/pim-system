@@ -4,14 +4,13 @@ import { redirect } from "next/navigation";
 import { parseCsv } from "@pim/core";
 import { importCsvRows } from "@pim/db";
 import { syncProduct } from "@pim/woo";
+import { MAX_CSV_BYTES } from "@/lib/limits";
 import { prisma, syncContext } from "@/lib/server";
-
-const MAX_BYTES = 5 * 1024 * 1024;
 
 export async function importCsvAction(form: FormData) {
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) redirect(`/import-export?error=${encodeURIComponent("Choose a CSV file first.")}`);
-  if (file.size > MAX_BYTES) redirect(`/import-export?error=${encodeURIComponent("CSV is larger than 5 MB.")}`);
+  if (file.size > MAX_CSV_BYTES) redirect(`/import-export?error=${encodeURIComponent("CSV is larger than 5 MB.")}`);
 
   const { rows, errors: parseErrors } = parseCsv(await file.text());
   const res = await importCsvRows(prisma, rows);

@@ -2,8 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { generateVariations, productInput, productRelationsInput, variationInput, variationRowRefs } from "@pim/core";
-import { loadProduct, saveProduct, setVariations, type VariationWrite } from "@pim/db";
-import { deleteProductRemote, syncProduct } from "@pim/woo";
+import { loadProduct, Prisma, saveProduct, setVariations, type VariationWrite } from "@pim/db";
+import { pushProductChange, removeProduct, syncProduct } from "@pim/woo";
 import { errorText, prisma, syncContext } from "@/lib/server";
 
 export interface FormState {
@@ -65,25 +65,16 @@ export async function saveProductAction(_prev: FormState, form: FormData): Promi
       customFields: rel.data.customFields,
     });
   } catch (e) {
-    const msg = errorText(e);
-    return { errors: msg.includes("sku") ? { sku: "This SKU is already used by another product" } : {}, message: msg };
+    const dupSku =
+      e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002" && String(e.meta?.target ?? "").includes("sku");
+    return dupSku
+      ? { errors: { sku: "This SKU is already used by another product" }, message: "This SKU is already used by another product" }
+      : { errors: {}, message: errorText(e) };
   }
   // Auto-sync on save. The save is already committed; a failed push is shown on the product page.
-  await syncProduct(syncContext(), id);
-  await markParentsPending(id);
+  await pushProductChange(syncContext(), id);
   revalidatePath("/products");
   redirect(`/products/${id}`);
-}
-
-/** Grouped products that link to this product should be re-pushed when it changes identity/removal. */
-async function markParentsPending(childId: string) {
-  const parents = await prisma.groupedChild.findMany({ where: { childId }, select: { parentId: true } });
-  if (parents.length) {
-    await prisma.product.updateMany({
-      where: { id: { in: parents.map((p) => p.parentId) }, syncStatus: "synced" },
-      data: { syncStatus: "pending" },
-    });
-  }
 }
 
 export async function retrySyncAction(form: FormData) {
@@ -104,21 +95,11 @@ export async function bulkSyncAction(form: FormData) {
 
 export async function deleteProductAction(form: FormData) {
   const id = String(form.get("id"));
-  const p = await prisma.product.findUnique({ where: { id } });
-  if (!p) redirect("/products");
-  try {
-    await deleteProductRemote(syncContext(), p);
-  } catch (e) {
-    redirect(`/products/${id}?error=${encodeURIComponent(`Could not delete in WooCommerce: ${errorText(e)}`)}`);
-  }
-  const parents = await prisma.groupedChild.findMany({ where: { childId: id }, select: { parentId: true } });
-  await prisma.product.delete({ where: { id } });
-  const ctx = syncContext();
-  for (const { parentId } of parents) await syncProduct(ctx, parentId);
+  const res = await removeProduct(syncContext(), id);
+  if (!res.ok) redirect(`/products/${id}?error=${encodeURIComponent(res.error)}`);
   revalidatePath("/products");
   redirect("/products");
 }
-
 export async function generateVariationsAction(form: FormData) {
   const id = String(form.get("id"));
   const p = await loadProduct(prisma, id);
@@ -140,7 +121,7 @@ export async function generateVariationsAction(form: FormData) {
   } catch (e) {
     redirect(`/products/${id}?error=${encodeURIComponent(errorText(e))}`);
   }
-  await syncProduct(syncContext(), id);
+  await pushProductChange(syncContext(), id);
   const added = drafts.filter((d) => d.isNew).length;
   redirect(`/products/${id}?msg=${encodeURIComponent(`Generated ${added} new variation(s). Fill in their prices and save.`)}#variations`);
 }
@@ -188,7 +169,7 @@ export async function saveVariationsAction(_prev: FormState, form: FormData): Pr
   } catch (e) {
     return { errors: {}, message: errorText(e) };
   }
-  await syncProduct(syncContext(), id);
+  await pushProductChange(syncContext(), id);
   revalidatePath(`/products/${id}`);
   redirect(`/products/${id}#variations`);
 }

@@ -1,5 +1,6 @@
 import { Trash2 } from "lucide-react";
-import { Button, buttonClass, Card, EmptyState, Field, Flash, PageHeader } from "@/components/ui";
+import { ConfirmButton } from "@/components/confirm-button";
+import { Button, Card, EmptyState, Field, Flash, PageHeader, TableRegion } from "@/components/ui";
 import { prisma } from "@/lib/server";
 import { deleteFieldAction, saveFieldAction } from "./actions";
 
@@ -27,8 +28,9 @@ export default async function CustomFieldsPage({ searchParams }: { searchParams:
           {fields.length === 0 ? (
             <EmptyState>No custom fields yet.</EmptyState>
           ) : (
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <TableRegion label="Custom fields">
+            <table className="w-full min-w-[420px] text-sm">
+              <thead className="text-left text-xs uppercase tracking-wide text-fg-muted">
                 <tr>
                   <th className="pb-2">Key</th>
                   <th className="pb-2">Label</th>
@@ -37,7 +39,7 @@ export default async function CustomFieldsPage({ searchParams }: { searchParams:
                   <th />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-line-soft">
                 {fields.map((f) => (
                   <tr key={f.id} data-testid="field-row">
                     <td className="py-2.5 font-mono text-xs">{f.key}</td>
@@ -45,22 +47,28 @@ export default async function CustomFieldsPage({ searchParams }: { searchParams:
                     <td className="py-2.5">
                       {f.type}
                       {f.type === "select" && (
-                        <span className="text-xs text-slate-500"> ({(JSON.parse(f.options) as string[]).join(", ")})</span>
+                        <span className="text-xs text-fg-muted"> ({(JSON.parse(f.options) as string[]).join(", ")})</span>
                       )}
                     </td>
-                    <td className="py-2.5 text-slate-500">{f._count.values}</td>
+                    <td className="py-2.5 text-fg-muted">{f._count.values}</td>
                     <td className="py-2.5 text-right">
-                      <form action={deleteFieldAction}>
-                        <input type="hidden" name="id" value={f.id} />
-                        <button className={buttonClass("ghost", "px-2 text-red-600")} aria-label={`Delete ${f.key}`}>
-                          <Trash2 className="size-4" />
-                        </button>
-                      </form>
+                      <ConfirmButton
+                        action={deleteFieldAction}
+                        fields={{ id: f.id }}
+                        title={`Delete field “${f.label}”?`}
+                        message={`Its value is removed from ${f._count.values} product(s) and blanked in WooCommerce (meta pim_${f.key}).`}
+                        triggerLabel={`Delete ${f.key}`}
+                        triggerVariant="ghost"
+                        triggerClassName="px-2 text-danger"
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </ConfirmButton>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </TableRegion>
           )}
         </Card>
         <Card title="New field">

@@ -31,18 +31,24 @@ export function ProductForm({ initial, options }: { initial: ProductFormPayload;
     <form action={action} className="space-y-6">
       <input type="hidden" name="payload" value={JSON.stringify(p)} />
       {state.message && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p role="alert" className="rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger">
           {state.message}
         </p>
       )}
 
       <Card title="General">
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Name" htmlFor="name" error={err("name")} className="md:col-span-2">
-            <input id="name" type="text" value={p.name} onChange={(e) => set("name", e.target.value)} required />
+          <Field label="Name" htmlFor="name" error={err("name")} invalidMessage="Enter a product name." className="md:col-span-2">
+            <input id="name" type="text" value={p.name} onChange={(e) => set("name", e.target.value)} required maxLength={200} />
           </Field>
-          <Field label="SKU" htmlFor="sku" error={err("sku")} hint="Unique business key. Used to match products in WooCommerce.">
-            <input id="sku" type="text" value={p.sku} onChange={(e) => set("sku", e.target.value)} required />
+          <Field
+            label="SKU"
+            htmlFor="sku"
+            error={err("sku")}
+            invalidMessage="Required. Use letters, digits, “.”, “_” and “-” only."
+            hint="Unique business key. Used to match products in WooCommerce."
+          >
+            <input id="sku" type="text" value={p.sku} onChange={(e) => set("sku", e.target.value)} required maxLength={64} pattern="[A-Za-z0-9._\-]+" autoComplete="off" spellCheck={false} />
           </Field>
           <Field label="Slug" htmlFor="slug" hint="Empty = derived from name">
             <input id="slug" type="text" value={p.slug} onChange={(e) => set("slug", e.target.value)} />
@@ -111,12 +117,12 @@ export function ProductForm({ initial, options }: { initial: ProductFormPayload;
         </Card>
       )}
 
-      <Card title="Images" actions={<span className="text-xs text-slate-500">Public URLs; WooCommerce downloads them.</span>}>
+      <Card title="Images" actions={<span className="text-xs text-fg-muted">Public URLs; WooCommerce downloads them.</span>}>
         <div className="space-y-3">
           {p.images.length > 0 && (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {p.images.map((img, i) => (
-                <li key={img.url + i} className="group relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                <li key={img.url + i} className="group relative overflow-hidden rounded-lg border border-line bg-surface-2">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={img.url} alt={img.alt} className="aspect-square w-full object-cover" />
                   {i === 0 && <span className="absolute left-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">Main</span>}
@@ -124,7 +130,7 @@ export function ProductForm({ initial, options }: { initial: ProductFormPayload;
                     type="button"
                     aria-label={`Remove image ${i + 1}`}
                     onClick={() => set("images", p.images.filter((_, j) => j !== i))}
-                    className="absolute right-1.5 top-1.5 rounded-full bg-white/90 p-1 shadow"
+                    className="absolute right-1.5 top-1.5 rounded-full bg-surface/90 p-1 shadow"
                   >
                     <X className="size-3.5" />
                   </button>
@@ -149,13 +155,13 @@ export function ProductForm({ initial, options }: { initial: ProductFormPayload;
               <ImagePlus className="size-4" /> Add image
             </Button>
           </div>
-          {err("images") && <p className="text-xs text-red-600">{err("images")}</p>}
+          {err("images") && <p className="text-xs text-danger">{err("images")}</p>}
         </div>
       </Card>
 
       <Card title="Categories">
         {options.categories.length === 0 ? (
-          <p className="text-sm text-slate-500">No categories yet. Create them under Categories.</p>
+          <p className="text-sm text-fg-muted">No categories yet. Create them under Categories.</p>
         ) : (
           <div className="grid gap-1.5 sm:grid-cols-2">
             {options.categories.map((c) => (
@@ -181,12 +187,12 @@ export function ProductForm({ initial, options }: { initial: ProductFormPayload;
               const update = (patch: Partial<typeof pa>) =>
                 set("attributes", p.attributes.map((x, j) => (j === idx ? { ...x, ...patch } : x)));
               return (
-                <div key={pa.attributeId} data-testid="product-attribute" className="rounded-lg border border-slate-200 p-4">
+                <div key={pa.attributeId} data-testid="product-attribute" className="rounded-lg border border-line p-4">
                   <div className="mb-3 flex items-center justify-between">
                     <p className="text-sm font-semibold">{def.name}</p>
                     <button
                       type="button"
-                      className="text-xs text-red-600 hover:underline"
+                      className="text-xs text-danger hover:underline"
                       onClick={() => set("attributes", p.attributes.filter((_, j) => j !== idx))}
                     >
                       Remove
@@ -204,7 +210,7 @@ export function ProductForm({ initial, options }: { initial: ProductFormPayload;
                       </label>
                     ))}
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-5 border-t border-slate-100 pt-3 text-slate-600">
+                  <div className="mt-3 flex flex-wrap gap-5 border-t border-line-soft pt-3 text-fg-3">
                     <label className="flex items-center gap-2">
                       <input type="checkbox" checked={pa.visible} onChange={(e) => update({ visible: e.target.checked })} />
                       Visible on product page
@@ -220,7 +226,7 @@ export function ProductForm({ initial, options }: { initial: ProductFormPayload;
               );
             })}
             <div className="max-w-xs">
-              <label htmlFor="addAttribute" className="mb-1.5 block font-medium text-slate-700">Add attribute</label>
+              <label htmlFor="addAttribute" className="mb-1.5 block font-medium text-fg-2">Add attribute</label>
               <select
                 id="addAttribute"
                 value=""
@@ -245,7 +251,7 @@ export function ProductForm({ initial, options }: { initial: ProductFormPayload;
       {p.type === "grouped" && (
         <Card title="Linked products">
           {options.linkable.length === 0 ? (
-            <p className="text-sm text-slate-500">Create some simple or variable products first.</p>
+            <p className="text-sm text-fg-muted">Create some simple or variable products first.</p>
           ) : (
             <div className="grid gap-1.5 sm:grid-cols-2">
               {options.linkable.map((c) => (
@@ -289,9 +295,9 @@ export function ProductForm({ initial, options }: { initial: ProductFormPayload;
         </Card>
       )}
 
-      <div className="sticky bottom-0 -mx-1 flex items-center gap-3 border-t border-slate-200 bg-[#f6f7fb]/95 px-1 py-4 backdrop-blur">
+      <div className="sticky bottom-0 -mx-1 flex items-center gap-3 border-t border-line bg-page/95 px-1 py-4 backdrop-blur">
         <Button type="submit" disabled={pending}>{pending ? "Saving & syncing…" : "Save"}</Button>
-        <span className="text-xs text-slate-500">Saving pushes the product to WooCommerce automatically.</span>
+        <span className="text-xs text-fg-muted">Saving pushes the product to WooCommerce automatically.</span>
       </div>
     </form>
   );
