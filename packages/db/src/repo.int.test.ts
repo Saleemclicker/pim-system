@@ -57,3 +57,31 @@ describe("saveProduct integrity", () => {
     ).rejects.toThrow(/cannot contain grouped/);
   });
 });
+
+describe("saveAttribute", () => {
+  it("marks products pending when a term they use is removed", async () => {
+    const attr = await saveAttribute(prisma, null, {
+      name: `${R} Color`,
+      slug: `${R}-color`,
+      terms: [
+        { name: "Red", slug: "red" },
+        { name: "Blue", slug: "blue" },
+      ],
+    });
+    const red = attr.terms.find((t) => t.slug === "red")!;
+    const blue = attr.terms.find((t) => t.slug === "blue")!;
+    const pid = await saveProduct(prisma, null, {
+      ...mk("sa1", { type: "variable", regularPrice: null }),
+      attributes: [{ attributeId: attr.id, termIds: [red.id, blue.id], visible: true, usedForVariations: true }],
+    });
+    await setVariations(prisma, pid, [{ sku: `${R}-sa1-blue`, regularPrice: "9", termIds: [blue.id] }]);
+    await prisma.product.update({ where: { id: pid }, data: { syncStatus: "synced" } });
+
+    await saveAttribute(prisma, attr.id, { name: `${R} Color`, slug: `${R}-color`, terms: [{ name: "Red", slug: "red" }] });
+
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: pid } })).syncStatus).toBe("pending");
+    const p = (await loadProduct(prisma, pid))!;
+    expect(p.variations).toHaveLength(1);
+    expect(p.variations[0]!.options).toEqual([]);
+  });
+});
