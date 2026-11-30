@@ -12,11 +12,13 @@ export async function loginAction(_prev: { error: string | null }, form: FormDat
     secure: process.env.NODE_ENV === "production" && process.env.INSECURE_COOKIES !== "1",
     path: "/",
     maxAge: sessionMaxAge,
+    // e.g. ".intalix.in" to share the session between pim.intalix.in and piapi.intalix.in
+    domain: process.env.COOKIE_DOMAIN || undefined,
   });
   redirect("/");
 }
 
 export async function logoutAction() {
-  (await cookies()).delete(SESSION_COOKIE);
+  (await cookies()).delete({ name: SESSION_COOKIE, path: "/", domain: process.env.COOKIE_DOMAIN || undefined });
   redirect("/login");
 }

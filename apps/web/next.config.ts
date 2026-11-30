@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { allowedOrigins, serverActionHosts } from "./src/lib/cors";
 
 // Single .env at the repo root, shared by all workspaces. Values already set (e.g. by Playwright) win.
 const rootEnv = resolve(process.cwd(), "..", "..", ".env");
@@ -16,5 +17,10 @@ const config: NextConfig = {
   images: { unoptimized: true },
   devIndicators: false,
   eslint: { ignoreDuringBuilds: true },
+  experimental: {
+    // Server actions compare Origin with Host; allow the deployed front-end/API hosts and dev URLs
+    // (needed behind a reverse proxy that rewrites Host). Same list as the /api CORS policy.
+    serverActions: { allowedOrigins: serverActionHosts(allowedOrigins()) },
+  },
 };
 export default config;
