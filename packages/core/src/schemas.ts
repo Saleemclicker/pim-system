@@ -74,9 +74,35 @@ export const variationInput = z.object({
   manageStock: bool.default(false),
   stockQuantity: int.default(null),
   stockStatus: z.enum(STOCK_STATUSES).default("instock"),
-  imageUrl: z.preprocess(emptyToNull, z.string().url().nullable()).default(null),
-});
+  imageUrl: z.preprocess(emptyToNull, z.string().trim().url().refine((u) => /^https?:\/\//.test(u), "Must be an http(s) URL").nullable()).default(null),
+})
+  .refine(
+    (p) => p.salePrice === null || p.regularPrice === null || Number(p.salePrice) < Number(p.regularPrice),
+    { message: "Sale price must be lower than regular price", path: ["salePrice"] },
+  );
 export type VariationInput = z.infer<typeof variationInput>;
+
+/** Relations sent by the product form (not covered by productInput). */
+export const productRelationsInput = z.object({
+  attributes: z
+    .array(
+      z.object({
+        attributeId: z.string().min(1),
+        termIds: z.array(z.string().min(1)).default([]),
+        visible: z.boolean().default(true),
+        usedForVariations: z.boolean().default(false),
+      }),
+    )
+    .default([]),
+  childIds: z.array(z.string().min(1)).default([]),
+  customFields: z.record(z.string(), z.string()).default({}),
+});
+
+/** Identity fields of a variation row sent by the variations editor. */
+export const variationRowRefs = z.object({
+  id: z.string().min(1).nullable().default(null),
+  termIds: z.array(z.string().min(1)).default([]),
+});
 
 export const attributeInput = z
   .object({ name: z.string().trim().min(1).max(60), slug: z.string().trim().optional() })

@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { generateVariations, productInput, variationInput } from "@pim/core";
+import { generateVariations, productInput, productRelationsInput, variationInput, variationRowRefs } from "@pim/core";
 import { loadProduct, saveProduct, setVariations, type VariationWrite } from "@pim/db";
 import { deleteProductRemote, syncProduct } from "@pim/woo";
 import { errorText, prisma, syncContext } from "@/lib/server";
@@ -42,18 +42,27 @@ function issuesToErrors(issues: { path: PropertyKey[]; message: string }[]) {
   return errors;
 }
 
+function readJson(form: FormData): unknown {
+  try { return JSON.parse(String(form.get("payload") ?? "")); } catch { return null; }
+}
+
+const UNREADABLE = "The form could not be read. Reload the page and try again.";
+
 export async function saveProductAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const payload = JSON.parse(String(form.get("payload"))) as ProductFormPayload;
+  const payload = readJson(form) as ProductFormPayload | null;
+  if (!payload || typeof payload !== "object") return { errors: {}, message: UNREADABLE };
   const parsed = productInput.safeParse(payload);
   if (!parsed.success) return { errors: issuesToErrors(parsed.error.issues), message: "Please fix the highlighted fields." };
+  const rel = productRelationsInput.safeParse(payload);
+  if (!rel.success) return { errors: issuesToErrors(rel.error.issues), message: "Please fix the highlighted fields." };
 
   let id: string;
   try {
-    id = await saveProduct(prisma, payload.id, {
+    id = await saveProduct(prisma, typeof payload.id === "string" && payload.id ? payload.id : null, {
       ...parsed.data,
-      attributes: payload.attributes.filter((a) => a.termIds.length > 0),
-      childIds: parsed.data.type === "grouped" ? payload.childIds : [],
-      customFields: payload.customFields,
+      attributes: rel.data.attributes.filter((a) => a.termIds.length > 0),
+      childIds: parsed.data.type === "grouped" ? rel.data.childIds : [],
+      customFields: rel.data.customFields,
     });
   } catch (e) {
     const msg = errorText(e);
@@ -151,7 +160,9 @@ export interface VariationRowPayload {
 
 export async function saveVariationsAction(_prev: FormState, form: FormData): Promise<FormState> {
   const id = String(form.get("productId"));
-  const rows = JSON.parse(String(form.get("payload"))) as VariationRowPayload[];
+  const rawRows = readJson(form);
+  if (!Array.isArray(rawRows)) return { errors: {}, message: UNREADABLE };
+  const rows = rawRows as VariationRowPayload[];
   const errors: Record<string, string> = {};
   const writes: VariationWrite[] = [];
   const skus = new Set<string>();
@@ -162,9 +173,14 @@ export async function saveVariationsAction(_prev: FormState, form: FormData): Pr
       errors[`row${i}`] = parsed.error.issues.map((x) => `${String(x.path[0])}: ${x.message}`).join("; ");
       return;
     }
+    const refs = variationRowRefs.safeParse(r);
+    if (!refs.success) {
+      errors[`row${i}`] = refs.error.issues.map((x) => `${String(x.path[0])}: ${x.message}`).join("; ");
+      return;
+    }
     if (skus.has(parsed.data.sku)) errors[`row${i}`] = `Duplicate SKU ${parsed.data.sku}`;
     skus.add(parsed.data.sku);
-    writes.push({ id: r.id, ...parsed.data, termIds: r.termIds });
+    writes.push({ id: refs.data.id, ...parsed.data, termIds: refs.data.termIds });
   });
   if (Object.keys(errors).length) return { errors, message: "Some variations are invalid." };
   try {

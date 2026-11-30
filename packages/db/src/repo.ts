@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import type { ProductInput, StockStatus } from "@pim/core";
+import { customFieldValueError, type ProductInput, type StockStatus } from "@pim/core";
 
 /** Product write model: validated scalar input + relations by id. */
 export interface ProductWrite extends ProductInput {
@@ -72,6 +72,16 @@ export async function saveProduct(prisma: PrismaClient, id: string | null, w: Pr
     }
 
     if (w.attributes) {
+      const seenAttrs = new Set<string>();
+      for (const a of w.attributes) {
+        if (seenAttrs.has(a.attributeId)) throw new Error("The same attribute is listed twice");
+        seenAttrs.add(a.attributeId);
+        const attr = await tx.attribute.findUnique({ where: { id: a.attributeId }, select: { name: true } });
+        if (!attr) throw new Error("Unknown attribute");
+        const termIds = [...new Set(a.termIds)];
+        const count = await tx.attributeTerm.count({ where: { id: { in: termIds }, attributeId: a.attributeId } });
+        if (count !== termIds.length) throw new Error(`Some selected terms do not belong to attribute "${attr.name}"`);
+      }
       await tx.productAttribute.deleteMany({ where: { productId: pid } });
       for (const [position, a] of w.attributes.entries()) {
         await tx.productAttribute.create({
@@ -91,6 +101,12 @@ export async function saveProduct(prisma: PrismaClient, id: string | null, w: Pr
       await tx.groupedChild.deleteMany({ where: { parentId: pid } });
       const ids = [...new Set(w.childIds)].filter((c) => c !== pid);
       if (ids.length) {
+        const kids = await tx.product.findMany({ where: { id: { in: ids } }, select: { id: true, sku: true, type: true } });
+        if (kids.length < ids.length) throw new Error("Some linked products no longer exist");
+        const grouped = kids.filter((k) => k.type === "grouped");
+        if (grouped.length) {
+          throw new Error(`A grouped product cannot contain grouped products (${grouped.map((k) => k.sku).join(", ")})`);
+        }
         await tx.groupedChild.createMany({
           data: ids.map((childId, position) => ({ parentId: pid, childId, position })),
         });
@@ -105,6 +121,11 @@ export async function saveProduct(prisma: PrismaClient, id: string | null, w: Pr
         if (value === "") {
           await tx.customFieldValue.deleteMany({ where: { productId: pid, fieldId: def.id } });
         } else {
+          const err = customFieldValueError(
+            { label: def.label, type: def.type, options: JSON.parse(def.options) as string[] },
+            value,
+          );
+          if (err) throw new Error(err);
           await tx.customFieldValue.upsert({
             where: { productId_fieldId: { productId: pid, fieldId: def.id } },
             create: { productId: pid, fieldId: def.id, value },
@@ -136,7 +157,8 @@ export async function setVariations(prisma: PrismaClient, productId: string, vs:
         position,
       };
       if (v.id) {
-        const prev = await tx.variation.findUniqueOrThrow({ where: { id: v.id } });
+        const prev = await tx.variation.findFirst({ where: { id: v.id, productId } });
+        if (!prev) throw new Error(`Variation ${v.sku} does not belong to this product`);
         await tx.variation.update({
           where: { id: v.id },
           data: { ...data, imageWooId: prev.imageUrl === data.imageUrl ? prev.imageWooId : null },
