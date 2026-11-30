@@ -15,7 +15,7 @@
     "test:int": "vitest run --project int",
     "e2e": "npm run e2e -w @pim/e2e",
     "db:push": "npm run db:push -w @pim/db",
-    "db:seed": "npm run db:seed -w @pim/db",
+    "db:seed": "tsx scripts/seed.ts",
     "woo:up": "docker compose up -d",
     "woo:setup": "docker compose --profile setup run --rm wpcli"
   },
