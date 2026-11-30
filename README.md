@@ -159,7 +159,7 @@ The completeness score is the share of passing checks:
 - `more than one <Attr>`
 - `same options as <SKU>`
 
-Any issue fails the `variation options` check, so a published variable product cannot be pushed until it is fixed ("Missing: ... variation options"). Nothing is deleted automatically. **Generate variations** reconciles the list to the current selection and keeps the SKU and price of variations that still match. Variations imported from WooCommerce as "Any <Attr>" are flagged as `no <Attr> selected`. Removing a term from a global attribute marks the products that use it `pending`.
+Any issue fails the `variation options` check, so a published variable product cannot be pushed until it is fixed ("Missing: ... variation options"). Saving a product, unticking an attribute or removing a term never deletes variations — they stay and are flagged. Variations are removed only by an explicit action: **Generate variations**, ticking *Remove* on a row and saving the variations, or changing the product's type away from `variable` (which drops all its variations). **Generate variations** reconciles the list to the current selection and keeps the SKU and price of variations that still match. Variations imported from WooCommerce as "Any <Attr>" are flagged as `no <Attr> selected`. Removing a term from a global attribute removes that option from the variations that used it (they are then flagged `no <Attr> selected`) and marks the affected products `pending`.
 
 ## CSV import and export
 

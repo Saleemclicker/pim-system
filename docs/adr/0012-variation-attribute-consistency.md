@@ -21,7 +21,7 @@ Any issue fails the completeness check named `variation options` (`packages/core
 Decided with the product owner on 2026-11-30:
 - only published products are blocked; drafts and private products still push;
 - variations imported from WooCommerce as "Any <Attr>" are deliberately flagged as `no <Attr> selected`;
-- variations are never deleted automatically.
+- saving a product or removing a term never deletes variations; they are only flagged (removing a term does remove that option from the variations that used it).
 
 Alternatives considered:
 - (a) Auto-delete stale variations when the product is saved. Rejected: it silently loses prices, SKUs and stock, and a mistaken untick would destroy data.
@@ -31,5 +31,5 @@ Alternatives considered:
 ## Consequences
 - No silent data loss; the user sees exactly which variation is wrong and why.
 - A published product can be stuck at `error` until the user fixes or regenerates the variations.
-- Generate variations is the one place where variations are removed, and it is an explicit action.
+- Variations are removed in the PIM only by explicit actions: Generate variations, the *Remove* checkbox in the variations editor, or changing the product type away from `variable` (`saveProduct` in `packages/db/src/repo.ts`).
 - Variations are still sent as a batch by `syncVariations`, which removes remote variations the PIM no longer has, so the store matches the reconciled list after the next push.

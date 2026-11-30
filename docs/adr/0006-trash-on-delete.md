@@ -11,5 +11,5 @@ Deleting a product in the PIM must not leave it for sale in the store. A permane
 
 ## Consequences
 - A deleted product can be restored from the WooCommerce trash, but the PIM record is gone; restoring it in the PIM needs a re-import.
-- WooCommerce keeps the SKU of a trashed product reserved until the trash is emptied, so creating a new product with the same SKU can fail at push time.
+- WooCommerce keeps a trashed product's SKU reserved: creating a product with that SKU fails with `woocommerce_rest_product_not_created` ("already present in the lookup table"), and the PIM's SKU fallback (`GET products?sku=…&status=any`) does not see trashed products. Re-creating a deleted SKU in the PIM therefore fails at push time until the product is restored or permanently deleted in WooCommerce (verified against WooCommerce on 2026-12-01).
 - Deleting is blocked while WooCommerce is unreachable.
