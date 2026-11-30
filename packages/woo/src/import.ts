@@ -1,4 +1,4 @@
-import { slugify } from "@pim/core";
+import { slugifyOrHash } from "@pim/core";
 import type { PrismaClient } from "@pim/db";
 import { loggedClient, type SyncContext } from "./sync";
 
@@ -28,73 +28,123 @@ export interface ImportSummary {
   terms: number;
   products: number;
   variations: number;
+  /** Records that could not be imported (unsupported type, or an error that was rolled back), with the reason. */
   skipped: string[];
+  /** Records left untouched because the PIM has changes that were never pushed (see ImportOptions). */
+  keptLocal: string[];
 }
+
+export interface ImportOptions {
+  /**
+   * Default false: a record whose PIM copy is `pending`, `error` or `never` pushed holds edits that exist
+   * only in the PIM, so import leaves it alone and lists it in `keptLocal`. Set true to overwrite them.
+   */
+  overwriteLocal?: boolean;
+}
+
+type Db = Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">;
 
 const money = (v: string | undefined | null) => (v && v.trim() !== "" && !isNaN(Number(v)) ? Number(v).toFixed(2) : null);
 const str = (v: string | undefined | null) => (v && v.trim() !== "" ? v : null);
 const synced = () => ({ syncStatus: "synced", syncError: null });
+const hasLocalEdits = (row: { syncStatus: string } | null) => !!row && row.syncStatus !== "synced";
+const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const TX = { timeout: 60_000, maxWait: 10_000 };
 
 /**
- * One-time (re-runnable) pull of the WooCommerce catalog into the PIM. Matches on wooId first,
- * then on slug/SKU, so it never creates duplicates. After this, the PIM is the source of truth.
+ * Pull of the WooCommerce catalog into the PIM. Matches on wooId first, then on slug/SKU, so it never
+ * creates duplicates. Every record is imported on its own: a failure rolls back just that record and is
+ * reported in `skipped`, and everything else still imports. Records with unpushed PIM edits are kept
+ * unless `overwriteLocal` is set. After this, the PIM is the source of truth.
  */
-export async function importFromWoo(ctx: SyncContext): Promise<ImportSummary> {
+export async function importFromWoo(ctx: SyncContext, opts: ImportOptions = {}): Promise<ImportSummary> {
   const { prisma } = ctx;
   const woo = loggedClient(ctx, "import", null, "Import from WooCommerce");
-  const summary: ImportSummary = { categories: 0, attributes: 0, terms: 0, products: 0, variations: 0, skipped: [] };
+  const overwrite = opts.overwriteLocal === true;
+  const summary: ImportSummary = { categories: 0, attributes: 0, terms: 0, products: 0, variations: 0, skipped: [], keptLocal: [] };
 
   // 1. Categories (create all, then wire parents)
   const wcats = await woo.getAll<WCategory>("products/categories");
   const catIdByWoo = new Map<number, string>();
+  const keptCats = new Set<string>();
   for (const c of wcats) {
     if (c.slug === "uncategorized") continue;
-    const existing =
-      (await prisma.category.findUnique({ where: { wooId: c.id } })) ??
-      (await prisma.category.findUnique({ where: { slug: c.slug } }));
-    const data = { name: decode(c.name), slug: c.slug, description: c.description ?? "", wooId: c.id, ...synced() };
-    const row = existing
-      ? await prisma.category.update({ where: { id: existing.id }, data })
-      : await prisma.category.create({ data });
-    catIdByWoo.set(c.id, row.id);
-    summary.categories++;
+    try {
+      const existing =
+        (await prisma.category.findUnique({ where: { wooId: c.id } })) ??
+        (await prisma.category.findUnique({ where: { slug: c.slug } }));
+      if (existing && !overwrite && hasLocalEdits(existing)) {
+        keptCats.add(existing.id);
+        catIdByWoo.set(c.id, existing.id);
+        summary.keptLocal.push(`category "${existing.name}"`);
+        continue;
+      }
+      const data = { name: decode(c.name), slug: c.slug, description: c.description ?? "", wooId: c.id, ...synced() };
+      const row = existing
+        ? await prisma.category.update({ where: { id: existing.id }, data })
+        : await prisma.category.create({ data });
+      catIdByWoo.set(c.id, row.id);
+      summary.categories++;
+    } catch (e) {
+      summary.skipped.push(`category "${c.name}": ${reason(e)}`);
+    }
   }
   for (const c of wcats) {
     const id = catIdByWoo.get(c.id);
-    if (id) await prisma.category.update({ where: { id }, data: { parentId: catIdByWoo.get(c.parent) ?? null } });
+    if (!id || keptCats.has(id)) continue;
+    try {
+      await prisma.category.update({ where: { id }, data: { parentId: catIdByWoo.get(c.parent) ?? null } });
+    } catch (e) {
+      summary.skipped.push(`category "${c.name}" parent: ${reason(e)}`);
+    }
   }
 
   // 2. Global attributes + terms
   const attrByWoo = new Map<number, { id: string; terms: { id: string; name: string; slug: string }[] }>();
   for (const a of await woo.getAll<WAttribute>("products/attributes")) {
-    const slug = a.slug.replace(/^pa_/, "");
-    const existing =
-      (await prisma.attribute.findUnique({ where: { wooId: a.id } })) ??
-      (await prisma.attribute.findUnique({ where: { slug } }));
-    const data = { name: a.name, slug, wooId: a.id, ...synced() };
-    const attr = existing
-      ? await prisma.attribute.update({ where: { id: existing.id }, data })
-      : await prisma.attribute.create({ data });
-    summary.attributes++;
-    const terms: { id: string; name: string; slug: string }[] = [];
-    for (const [i, t] of (await woo.getAll<WTerm>(`products/attributes/${a.id}/terms`)).entries()) {
-      const term = await prisma.attributeTerm.upsert({
-        where: { attributeId_slug: { attributeId: attr.id, slug: t.slug } },
-        create: { attributeId: attr.id, name: decode(t.name), slug: t.slug, wooId: t.id, position: t.menu_order ?? i },
-        update: { name: decode(t.name), wooId: t.id },
-      });
-      terms.push(term);
-      summary.terms++;
+    try {
+      const slug = a.slug.replace(/^pa_/, "");
+      const existing =
+        (await prisma.attribute.findUnique({ where: { wooId: a.id } })) ??
+        (await prisma.attribute.findUnique({ where: { slug } }));
+      if (existing && !overwrite && hasLocalEdits(existing)) {
+        const terms = await prisma.attributeTerm.findMany({ where: { attributeId: existing.id } });
+        attrByWoo.set(a.id, { id: existing.id, terms });
+        summary.keptLocal.push(`attribute "${existing.name}"`);
+        continue;
+      }
+      const remoteTerms = await woo.getAll<WTerm>(`products/attributes/${a.id}/terms`);
+      const attr = await prisma.$transaction(async (tx) => {
+        const data = { name: decode(a.name), slug, wooId: a.id, ...synced() };
+        const row = existing
+          ? await tx.attribute.update({ where: { id: existing.id }, data })
+          : await tx.attribute.create({ data });
+        const terms: { id: string; name: string; slug: string }[] = [];
+        for (const [i, t] of remoteTerms.entries()) {
+          terms.push(
+            await tx.attributeTerm.upsert({
+              where: { attributeId_slug: { attributeId: row.id, slug: t.slug } },
+              create: { attributeId: row.id, name: decode(t.name), slug: t.slug, wooId: t.id, position: t.menu_order ?? i },
+              update: { name: decode(t.name), wooId: t.id },
+            }),
+          );
+        }
+        return { id: row.id, terms };
+      }, TX);
+      attrByWoo.set(a.id, attr);
+      summary.attributes++;
+      summary.terms += attr.terms.length;
+    } catch (e) {
+      summary.skipped.push(`attribute "${a.name}": ${reason(e)}`);
     }
-    attrByWoo.set(a.id, { id: attr.id, terms });
   }
 
   const findTerm = (attrWooId: number, option: string) => {
     const a = attrByWoo.get(attrWooId);
-    return a?.terms.find((t) => t.name === option || t.slug === option || t.slug === slugify(option));
+    return a?.terms.find((t) => t.name === option || t.slug === option || t.slug === slugifyOrHash(option));
   };
 
-  // 3. Products
+  // 3. Products (each one fetched first, then written in a single transaction)
   const productIdByWoo = new Map<number, string>();
   const groups: { pid: string; children: number[] }[] = [];
   for (const wp of await woo.getAll<WProduct>("products", { status: "any" })) {
@@ -103,93 +153,114 @@ export async function importFromWoo(ctx: SyncContext): Promise<ImportSummary> {
       continue;
     }
     const sku = wp.sku?.trim() || `WOO-${wp.id}`;
-    const pid = await upsertProduct(prisma, wp, sku, catIdByWoo);
-    productIdByWoo.set(wp.id, pid);
-    summary.products++;
-
-    // Attributes (global only; local "custom product attributes" have id 0)
-    await prisma.productAttribute.deleteMany({ where: { productId: pid } });
-    for (const [position, a] of wp.attributes.entries()) {
-      const attr = attrByWoo.get(a.id);
-      if (!a.id || !attr) {
-        summary.skipped.push(`${sku}: local attribute "${a.name}" (only global attributes are managed)`);
+    try {
+      const existing =
+        (await prisma.product.findUnique({ where: { wooId: wp.id } })) ?? (await prisma.product.findUnique({ where: { sku } }));
+      if (existing && !overwrite && hasLocalEdits(existing)) {
+        productIdByWoo.set(wp.id, existing.id);
+        summary.keptLocal.push(`product ${existing.sku}`);
         continue;
       }
-      const termIds = a.options.map((o) => findTerm(a.id, o)?.id).filter((x): x is string => !!x);
-      await prisma.productAttribute.create({
-        data: {
-          productId: pid, attributeId: attr.id, position, visible: a.visible,
-          usedForVariations: wp.type === "variable" && a.variation,
-          terms: { create: termIds.map((termId) => ({ termId })) },
-        },
-      });
-    }
+      const wvars = wp.type === "variable" ? await woo.getAll<WVariation>(`products/${wp.id}/variations`) : [];
 
-    // Custom fields from pim_* meta
-    for (const m of wp.meta_data) {
-      if (!m.key.startsWith("pim_") || m.key === "pim_id" || typeof m.value !== "string" || m.value === "") continue;
-      const key = m.key.slice(4);
-      const def = await prisma.customFieldDef.upsert({
-        where: { key },
-        create: { key, label: key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, " ") },
-        update: {},
-      });
-      await prisma.customFieldValue.upsert({
-        where: { productId_fieldId: { productId: pid, fieldId: def.id } },
-        create: { productId: pid, fieldId: def.id, value: m.value },
-        update: { value: m.value },
-      });
-    }
+      const result = await prisma.$transaction(async (tx) => {
+        const pid = await upsertProduct(tx, wp, sku, catIdByWoo, existing?.id ?? null);
+        const notes: string[] = [];
 
-    if (wp.type === "variable") {
-      const wvars = await woo.getAll<WVariation>(`products/${wp.id}/variations`);
-      for (const [position, wv] of wvars.entries()) {
-        const vsku = wv.sku?.trim() || `${sku}-${wv.id}`;
-        const existing =
-          (await prisma.variation.findUnique({ where: { wooId: wv.id } })) ??
-          (await prisma.variation.findUnique({ where: { sku: vsku } }));
-        const manage = wv.manage_stock === true;
-        const data = {
-          productId: pid, sku: vsku, position, wooId: wv.id,
-          regularPrice: money(wv.regular_price), salePrice: money(wv.sale_price),
-          manageStock: manage, stockQuantity: manage ? wv.stock_quantity : null,
-          stockStatus: wv.stock_status || "instock",
-          weight: str(wv.weight), length: str(wv.dimensions?.length), width: str(wv.dimensions?.width),
-          height: str(wv.dimensions?.height),
-          imageUrl: wv.image?.src ?? null, imageWooId: wv.image?.id ?? null,
-        };
-        const v = existing
-          ? await prisma.variation.update({ where: { id: existing.id }, data })
-          : await prisma.variation.create({ data });
-        await prisma.variationOption.deleteMany({ where: { variationId: v.id } });
-        const termIds = wv.attributes.map((a) => findTerm(a.id, a.option)?.id).filter((x): x is string => !!x);
-        if (termIds.length) {
-          await prisma.variationOption.createMany({ data: termIds.map((termId) => ({ variationId: v.id, termId })) });
+        // Attributes (global only; local "custom product attributes" have id 0)
+        await tx.productAttribute.deleteMany({ where: { productId: pid } });
+        for (const [position, a] of (wp.attributes ?? []).entries()) {
+          const attr = attrByWoo.get(a.id);
+          if (!a.id || !attr) {
+            notes.push(`${sku}: local attribute "${a.name}" (only global attributes are managed)`);
+            continue;
+          }
+          const termIds = [...new Set(a.options.map((o) => findTerm(a.id, o)?.id).filter((x): x is string => !!x))];
+          await tx.productAttribute.create({
+            data: {
+              productId: pid, attributeId: attr.id, position, visible: a.visible,
+              usedForVariations: wp.type === "variable" && a.variation,
+              terms: { create: termIds.map((termId) => ({ termId })) },
+            },
+          });
         }
-        summary.variations++;
-      }
+
+        // Custom fields from pim_* meta
+        for (const m of wp.meta_data ?? []) {
+          if (!m.key.startsWith("pim_") || m.key === "pim_id" || typeof m.value !== "string" || m.value === "") continue;
+          const key = m.key.slice(4);
+          const def = await tx.customFieldDef.upsert({
+            where: { key },
+            create: { key, label: key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, " ") },
+            update: {},
+          });
+          await tx.customFieldValue.upsert({
+            where: { productId_fieldId: { productId: pid, fieldId: def.id } },
+            create: { productId: pid, fieldId: def.id, value: m.value },
+            update: { value: m.value },
+          });
+        }
+
+        for (const [position, wv] of wvars.entries()) {
+          const vsku = wv.sku?.trim() || `${sku}-${wv.id}`;
+          const existingVar =
+            (await tx.variation.findUnique({ where: { wooId: wv.id } })) ?? (await tx.variation.findUnique({ where: { sku: vsku } }));
+          const manage = wv.manage_stock === true;
+          const data = {
+            productId: pid, sku: vsku, position, wooId: wv.id,
+            regularPrice: money(wv.regular_price), salePrice: money(wv.sale_price),
+            manageStock: manage, stockQuantity: manage ? wv.stock_quantity : null,
+            stockStatus: wv.stock_status || "instock",
+            weight: str(wv.weight), length: str(wv.dimensions?.length), width: str(wv.dimensions?.width),
+            height: str(wv.dimensions?.height),
+            imageUrl: wv.image?.src ?? null, imageWooId: wv.image?.id ?? null,
+          };
+          const v = existingVar
+            ? await tx.variation.update({ where: { id: existingVar.id }, data })
+            : await tx.variation.create({ data });
+          await tx.variationOption.deleteMany({ where: { variationId: v.id } });
+          const termIds = [...new Set(wv.attributes.map((a) => findTerm(a.id, a.option)?.id).filter((x): x is string => !!x))];
+          if (termIds.length) {
+            await tx.variationOption.createMany({ data: termIds.map((termId) => ({ variationId: v.id, termId })) });
+          }
+        }
+        return { pid, notes, variations: wvars.length };
+      }, TX);
+
+      productIdByWoo.set(wp.id, result.pid);
+      summary.products++;
+      summary.variations += result.variations;
+      summary.skipped.push(...result.notes);
+      if (wp.type === "grouped") groups.push({ pid: result.pid, children: wp.grouped_products ?? [] });
+    } catch (e) {
+      summary.skipped.push(`${sku}: ${reason(e)}`);
     }
-    if (wp.type === "grouped") groups.push({ pid, children: wp.grouped_products });
   }
 
   // 4. Grouped links (children may have been imported after their parent)
   for (const g of groups) {
-    await prisma.groupedChild.deleteMany({ where: { parentId: g.pid } });
-    const childIds = g.children.map((w) => productIdByWoo.get(w)).filter((x): x is string => !!x && x !== g.pid);
-    if (childIds.length) {
-      await prisma.groupedChild.createMany({ data: childIds.map((childId, position) => ({ parentId: g.pid, childId, position })) });
+    try {
+      const childIds = [
+        ...new Set(g.children.map((w) => productIdByWoo.get(w)).filter((x): x is string => !!x && x !== g.pid)),
+      ];
+      await prisma.$transaction([
+        prisma.groupedChild.deleteMany({ where: { parentId: g.pid } }),
+        prisma.groupedChild.createMany({ data: childIds.map((childId, position) => ({ parentId: g.pid, childId, position })) }),
+      ]);
+    } catch (e) {
+      summary.skipped.push(`grouped product links: ${reason(e)}`);
     }
   }
 
   return summary;
 }
 
-async function upsertProduct(prisma: PrismaClient, wp: WProduct, sku: string, catIdByWoo: Map<number, string>) {
+async function upsertProduct(tx: Db, wp: WProduct, sku: string, catIdByWoo: Map<number, string>, existingId: string | null) {
   const manage = wp.manage_stock === true;
   const data = {
     type: wp.type,
     name: decode(wp.name),
-    slug: wp.slug || slugify(wp.name),
+    slug: wp.slug || slugifyOrHash(wp.name),
     sku,
     status: ["draft", "publish", "private"].includes(wp.status) ? wp.status : "draft",
     description: wp.description ?? "",
@@ -208,33 +279,31 @@ async function upsertProduct(prisma: PrismaClient, wp: WProduct, sku: string, ca
     syncError: null,
     lastSyncedAt: new Date(),
   };
-  const existing =
-    (await prisma.product.findUnique({ where: { wooId: wp.id } })) ??
-    (await prisma.product.findUnique({ where: { sku } }));
-  const row = existing
-    ? await prisma.product.update({ where: { id: existing.id }, data })
-    : await prisma.product.create({ data });
+  const row = existingId
+    ? await tx.product.update({ where: { id: existingId }, data })
+    : await tx.product.create({ data });
 
-  await prisma.productImage.deleteMany({ where: { productId: row.id } });
-  if (wp.images.length) {
-    await prisma.productImage.createMany({
-      data: wp.images.map((img, position) => ({ productId: row.id, url: img.src, alt: img.alt ?? "", position, wooId: img.id })),
+  await tx.productImage.deleteMany({ where: { productId: row.id } });
+  const images = wp.images ?? [];
+  if (images.length) {
+    await tx.productImage.createMany({
+      data: images.map((img, position) => ({ productId: row.id, url: img.src, alt: img.alt ?? "", position, wooId: img.id })),
     });
   }
-  await prisma.productCategory.deleteMany({ where: { productId: row.id } });
-  const catIds = wp.categories.map((c) => catIdByWoo.get(c.id)).filter((x): x is string => !!x);
+  await tx.productCategory.deleteMany({ where: { productId: row.id } });
+  const catIds = [...new Set((wp.categories ?? []).map((c) => catIdByWoo.get(c.id)).filter((x): x is string => !!x))];
   if (catIds.length) {
-    await prisma.productCategory.createMany({ data: catIds.map((categoryId) => ({ productId: row.id, categoryId })) });
+    await tx.productCategory.createMany({ data: catIds.map((categoryId) => ({ productId: row.id, categoryId })) });
   }
   return row.id;
 }
 
-/** WooCommerce returns names HTML-escaped ("Tops &amp; Tees"). */
+/** WooCommerce returns names HTML-escaped ("Tops &amp; Tees"). `&amp;` goes last so "&amp;lt;" stays "&lt;". */
 function decode(s: string) {
   return s
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, "'");
+    .replace(/&#0?39;/g, "'")
+    .replace(/&amp;/g, "&");
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { slugify } from "./slug";
+import { slugifyOrHash } from "./slug";
 import { CUSTOM_FIELD_TYPES, PRODUCT_STATUSES, PRODUCT_TYPES, STOCK_STATUSES } from "./types";
 
 const emptyToNull = (v: unknown) => (v === "" || v === undefined ? null : v);
@@ -60,7 +60,7 @@ export const productInput = z
     images: z.array(imageInput).default([]),
     categoryIds: z.array(z.string()).default([]),
   })
-  .transform((p) => ({ ...p, slug: slugify(p.slug || p.name) }))
+  .transform((p) => ({ ...p, slug: slugifyOrHash(p.slug || p.name) }))
   .refine(
     (p) => p.salePrice === null || p.regularPrice === null || Number(p.salePrice) < Number(p.regularPrice),
     { message: "Sale price must be lower than regular price", path: ["salePrice"] },
@@ -106,7 +106,7 @@ export const variationRowRefs = z.object({
 
 export const attributeInput = z
   .object({ name: z.string().trim().min(1).max(60), slug: z.string().trim().optional() })
-  .transform((a) => ({ ...a, slug: slugify(a.slug || a.name) }))
+  .transform((a) => ({ ...a, slug: slugifyOrHash(a.slug || a.name) }))
   .refine((a) => a.slug.length > 0 && a.slug.length <= 28, {
     message: "Slug must be 1–28 characters (WooCommerce limit)",
     path: ["slug"],
@@ -114,7 +114,7 @@ export const attributeInput = z
 
 export const termInput = z
   .object({ name: z.string().trim().min(1).max(100), slug: z.string().trim().optional() })
-  .transform((t) => ({ ...t, slug: slugify(t.slug || t.name) }));
+  .transform((t) => ({ ...t, slug: slugifyOrHash(t.slug || t.name) }));
 
 export const categoryInput = z
   .object({
@@ -123,7 +123,7 @@ export const categoryInput = z
     description: z.string().default(""),
     parentId: z.preprocess(emptyToNull, z.string().nullable()).default(null),
   })
-  .transform((c) => ({ ...c, slug: slugify(c.slug || c.name) }));
+  .transform((c) => ({ ...c, slug: slugifyOrHash(c.slug || c.name) }));
 
 export const customFieldDefInput = z.object({
   key: z

@@ -13,10 +13,10 @@ export function NavLink({ href, children, icon }: { href: string; children: stri
       aria-current={active ? "page" : undefined}
       className={clsx(
         "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition",
-        active ? "bg-white/10 text-white" : "text-slate-300 hover:bg-white/5 hover:text-white",
+        active ? "bg-white/15 text-white" : "text-white/80 hover:bg-white/10 hover:text-white",
       )}
     >
-      <span className="size-4 opacity-80 [&>svg]:size-4" aria-hidden>{icon}</span>
+      <span className={clsx("size-4 [&>svg]:size-4", active ? "text-accent" : "opacity-80")} aria-hidden>{icon}</span>
       {children}
     </Link>
   );

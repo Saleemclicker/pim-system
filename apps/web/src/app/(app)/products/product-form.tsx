@@ -295,7 +295,7 @@ export function ProductForm({ initial, options }: { initial: ProductFormPayload;
         </Card>
       )}
 
-      <div className="sticky bottom-0 -mx-1 flex items-center gap-3 border-t border-line bg-[#f6f7fb]/95 px-1 py-4 backdrop-blur">
+      <div className="sticky bottom-0 -mx-1 flex items-center gap-3 border-t border-line bg-page/95 px-1 py-4 backdrop-blur">
         <Button type="submit" disabled={pending}>{pending ? "Saving & syncing…" : "Save"}</Button>
         <span className="text-xs text-fg-muted">Saving pushes the product to WooCommerce automatically.</span>
       </div>

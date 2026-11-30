@@ -23,7 +23,7 @@ export default async function SyncPage({ searchParams }: { searchParams: Promise
     return (
       <Link
         href={`/sync?${new URLSearchParams(params)}`}
-        className={`rounded-md px-2.5 py-1 text-xs font-medium ${active ? "bg-slate-900 text-white" : "bg-surface-3 text-fg-3 hover:bg-surface-4"}`}
+        className={`rounded-md px-2.5 py-1 text-xs font-medium ${active ? "bg-fg text-page" : "bg-surface-3 text-fg-3 hover:bg-surface-4"}`}
       >
         {label}
       </Link>
@@ -39,9 +39,13 @@ export default async function SyncPage({ searchParams }: { searchParams: Promise
       <div className="mb-6 grid gap-4 md:grid-cols-2">
         <Card title="Import from WooCommerce">
           <p className="mb-4 text-sm text-fg-3">
-            One-time (safe to repeat) pull of categories, attributes, terms and products. Matches by WooCommerce ID, then SKU/slug — no duplicates.
+            Pull of categories, attributes, terms and products. Matches by WooCommerce ID, then SKU/slug - no duplicates. Records with edits you have not pushed yet are kept, not overwritten.
           </p>
-          <form action={importAction}>
+          <form action={importAction} className="space-y-3">
+            <label className="flex items-start gap-2 text-sm text-fg-2">
+              <input type="checkbox" name="overwriteLocal" className="mt-0.5" />
+              <span>Overwrite PIM records that have unpushed edits (otherwise they are kept and listed)</span>
+            </label>
             <SubmitButton pendingText="Importing…" variant="secondary">
               <DownloadCloud className="size-4" /> Import from WooCommerce
             </SubmitButton>

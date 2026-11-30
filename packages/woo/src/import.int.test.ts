@@ -115,4 +115,56 @@ describe("importFromWoo", () => {
       terms: await prisma.attributeTerm.count(),
     }).toEqual(before);
   });
+
+  it("keeps PIM records with unpushed edits, and overwrites them only when asked", async () => {
+    const vase = await prisma.product.findUniqueOrThrow({ where: { sku: `${P}-VASE` } });
+    await prisma.product.update({ where: { id: vase.id }, data: { name: "LOCAL EDIT", syncStatus: "pending" } });
+
+    const kept = await importFromWoo(ctx);
+    expect(kept.keptLocal).toContain(`product ${P}-VASE`);
+    const afterKeep = await prisma.product.findUniqueOrThrow({ where: { id: vase.id } });
+    expect(afterKeep).toMatchObject({ name: "LOCAL EDIT", syncStatus: "pending" });
+
+    const forced = await importFromWoo(ctx, { overwriteLocal: true });
+    expect(forced.keptLocal).not.toContain(`product ${P}-VASE`);
+    const afterForce = await prisma.product.findUniqueOrThrow({ where: { id: vase.id } });
+    expect(afterForce).toMatchObject({ name: `${P} Vase`, syncStatus: "synced" });
+  });
+
+  it("imports a messy foreign catalog: no SKU, HTML entities, local attributes, 'Any' variations", async () => {
+    const noSku = await woo.post<{ id: number }>("products", { name: `${P} Tom &amp; Jerry`, type: "simple", regular_price: "9.5" });
+    const lamp = await woo.post<{ id: number }>("products", {
+      name: `${P} Local Attr`, type: "variable", sku: `${P}-LOCAL`,
+      attributes: [{ name: "Finish", options: ["Matte", "Gloss"], variation: true, visible: true }],
+    });
+    ids.products.push(noSku.id, lamp.id);
+    await woo.post(`products/${lamp.id}/variations/batch`, {
+      create: [{ sku: `${P}-LOCAL-ANY`, regular_price: "5", attributes: [{ name: "Finish", option: "" }] }],
+    });
+
+    const summary = await importFromWoo(ctx, { overwriteLocal: true });
+    expect(summary.skipped.some((s) => s.includes(`${P}-LOCAL`) && /local attribute/i.test(s))).toBe(true);
+
+    const row = await prisma.product.findFirstOrThrow({ where: { wooId: noSku.id } });
+    expect(row.sku).toBe(`WOO-${noSku.id}`);
+    expect(row.name).toContain("Tom & Jerry");
+    expect(row.name).not.toContain("&amp;");
+    const imported = await prisma.product.findUniqueOrThrow({ where: { sku: `${P}-LOCAL` } });
+    expect(await prisma.variation.count({ where: { productId: imported.id } })).toBe(1);
+  });
+
+  it("one record that cannot be imported does not abort the rest", async () => {
+    const clash = await woo.post<{ id: number }>("products", { name: `${P} Clash`, type: "simple", sku: `${P}-CLASH`, regular_price: "1" });
+    ids.products.push(clash.id);
+    // Row A is linked to the Woo product by id, row B already owns the SKU Woo will try to write: unique violation.
+    const a = await prisma.product.create({ data: { sku: `${P}-OLD`, name: "Old", slug: `${P}-old`, wooId: clash.id, syncStatus: "synced" } });
+    await prisma.product.create({ data: { sku: `${P}-CLASH`, name: "Squatter", slug: `${P}-squatter`, syncStatus: "synced" } });
+
+    const summary = await importFromWoo(ctx, { overwriteLocal: true });
+    expect(summary.skipped.some((s) => s.startsWith(`${P}-CLASH`))).toBe(true);
+    expect(summary.products).toBeGreaterThanOrEqual(3);
+    // The failed product was rolled back whole: row A is exactly as it was.
+    expect(await prisma.product.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({ sku: `${P}-OLD`, name: "Old" });
+    expect((await prisma.product.findUniqueOrThrow({ where: { sku: `${P}-VASE` } })).syncStatus).toBe("synced");
+  });
 });

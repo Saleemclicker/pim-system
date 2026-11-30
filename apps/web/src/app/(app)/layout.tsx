@@ -1,6 +1,7 @@
 import { ArrowLeftRight, Boxes, FileSpreadsheet, FolderTree, LayoutDashboard, LogOut, Menu, Package, SlidersHorizontal, Tags } from "lucide-react";
 import { logoutAction } from "../login/actions";
 import { NavLink } from "./nav-link";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { wooStoreUrl } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -18,12 +19,12 @@ const NAV = [
 function Brand() {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="flex size-8 items-center justify-center rounded-lg bg-brand-500 text-white" aria-hidden>
+      <div className="flex size-8 items-center justify-center rounded-lg bg-accent text-side" aria-hidden>
         <Boxes className="size-4" />
       </div>
       <div className="leading-tight">
         <p className="text-sm font-semibold text-white">PIM Console</p>
-        <p className="text-xs text-slate-400">→ WooCommerce</p>
+        <p className="text-xs text-white/70">→ WooCommerce</p>
       </div>
     </div>
   );
@@ -32,7 +33,7 @@ function Brand() {
 function SignOut() {
   return (
     <form action={logoutAction}>
-      <button type="submit" className="flex items-center gap-2 rounded-md text-sm text-slate-300 hover:text-white">
+      <button type="submit" className="flex items-center gap-2 rounded-md text-sm text-white/80 hover:text-white">
         <LogOut className="size-4" aria-hidden /> Sign out
       </button>
     </form>
@@ -44,7 +45,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
       {/* Desktop: sticky sidebar (dark in both colour schemes). */}
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-white/10 bg-slate-900 px-3 py-5 md:flex">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-white/10 bg-side px-3 py-5 md:flex">
         <div className="mb-8 px-3">
           <Brand />
         </div>
@@ -56,19 +57,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="space-y-2 border-t border-white/10 px-3 pt-4">
-          <a href={store} target="_blank" rel="noreferrer" className="block truncate text-xs text-slate-400 hover:text-white">
+          <a href={store} target="_blank" rel="noreferrer" className="block truncate text-xs text-white/70 hover:text-white">
             Store: {store.replace(/^https?:\/\//, "")}
           </a>
+          <ThemeToggle className="text-white/80 hover:text-white" />
           <SignOut />
         </div>
       </aside>
 
       {/* Phones/tablets: top bar with a native disclosure menu (keyboard + screen-reader friendly, no JS). */}
-      <header className="sticky top-0 z-20 bg-slate-900 px-4 py-3 md:hidden">
+      <header className="sticky top-0 z-20 bg-side px-4 py-3 md:hidden">
         <details className="group">
           <summary className="flex cursor-pointer list-none items-center justify-between rounded-md [&::-webkit-details-marker]:hidden">
             <Brand />
-            <span className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-slate-200 group-open:bg-white/10">
+            <span className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-white/90 group-open:bg-white/10">
               <Menu className="size-4" aria-hidden /> Menu
             </span>
           </summary>
@@ -78,7 +80,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 {n.label}
               </NavLink>
             ))}
-            <div className="mt-2 px-3">
+            <div className="mt-2 space-y-2 px-3">
+              <ThemeToggle className="text-white/80 hover:text-white" />
               <SignOut />
             </div>
           </nav>

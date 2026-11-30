@@ -31,7 +31,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
                 <li key={c.id} data-testid="category-row" data-depth={c.depth} className="flex items-center gap-3 py-2.5">
                   <div className="min-w-0 flex-1" style={{ paddingLeft: c.depth * 22 }}>
                     <p className="truncate text-sm font-medium">
-                      {c.depth > 0 && <span className="mr-1 text-slate-300">└</span>}
+                      {c.depth > 0 && <span className="mr-1 text-fg-faint">└</span>}
                       {c.name}
                     </p>
                     <p className="text-xs text-fg-muted">

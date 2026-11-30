@@ -72,4 +72,60 @@ describe("importCsvRows", () => {
     expect(res.errors.map((e) => e.sku)).toEqual([`${R}-BAD`, `${R}-X`]);
     expect(res.errors[1]!.message).toMatch(/parent/i);
   });
+
+  it("de-duplicates repeated grouped children instead of failing", async () => {
+    const res = await importCsvRows(
+      prisma,
+      csv(`type,sku,name,status,children\nsimple,${R}-D1,D1,draft,\ngrouped,${R}-DG,DG,draft,${R}-D1 | ${R}-D1\n`),
+    );
+    expect(res.errors).toEqual([]);
+    const g = (await loadProduct(prisma, (await prisma.product.findUniqueOrThrow({ where: { sku: `${R}-DG` } })).id))!;
+    expect(g.children.map((c) => c.sku)).toEqual([`${R}-D1`]);
+  });
+
+  it("rejects a grouped product nested inside another grouped product, keeping the old links", async () => {
+    const res = await importCsvRows(
+      prisma,
+      csv(`type,sku,name,status,children\ngrouped,${R}-OUT,Out,draft,${R}-DG\n`),
+    );
+    expect(res.errors.map((e) => e.message).join(" ")).toMatch(/cannot contain grouped/i);
+    const out = await prisma.product.findUniqueOrThrow({ where: { sku: `${R}-OUT` } });
+    expect(await prisma.groupedChild.count({ where: { parentId: out.id } })).toBe(0);
+  });
+
+  it("leaves no orphan category or attribute when the row itself is invalid", async () => {
+    const res = await importCsvRows(
+      prisma,
+      csv(`type,sku,name,regular_price,categories,attributes\nsimple,${R}-ORPH,Orph,abc,${R} Ghost Cat,${R}GhostAttr=Red\n`),
+    );
+    expect(res.errors).toHaveLength(1);
+    expect(await prisma.category.count({ where: { name: `${R} Ghost Cat` } })).toBe(0);
+    expect(await prisma.attribute.count({ where: { name: `${R}GhostAttr` } })).toBe(0);
+  });
+
+  it("keeps non-Latin terms and categories distinct (no empty slugs)", async () => {
+    const res = await importCsvRows(
+      prisma,
+      csv(`type,sku,name,status,categories,attributes\nsimple,${R}-ZH,Zh,draft,${R}类 > 红,${R}Co*=红色|蓝色\n`),
+    );
+    expect(res.errors).toEqual([]);
+    const attr = await prisma.attribute.findFirstOrThrow({ where: { name: `${R}Co` }, include: { terms: true } });
+    expect(attr.terms.map((t) => t.name).sort()).toEqual(["红色", "蓝色"].sort());
+    expect(new Set(attr.terms.map((t) => t.slug)).size).toBe(2);
+    expect(attr.terms.every((t) => t.slug !== "")).toBe(true);
+  });
+
+  it("rejects a non-integer stock_quantity on a variation row", async () => {
+    const res = await importCsvRows(
+      prisma,
+      csv(
+        [
+          "type,sku,parent_sku,name,status,attributes,regular_price,stock_quantity",
+          `variable,${R}-SV,,SV,draft,${R}Sz*=S,,`,
+          `variation,${R}-SV-S,${R}-SV,,,${R}Sz=S,5,abc`,
+        ].join("\n"),
+      ),
+    );
+    expect(res.errors.map((e) => e.message).join(" ")).toMatch(/whole number/);
+  });
 });

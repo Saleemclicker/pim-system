@@ -1,4 +1,5 @@
 import { Boxes } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { LoginForm } from "./login-form";
 
 export default function LoginPage() {
@@ -15,6 +16,9 @@ export default function LoginPage() {
           </div>
         </div>
         <LoginForm />
+        <div className="mt-6 border-t border-line pt-4 text-fg-muted">
+          <ThemeToggle />
+        </div>
       </div>
     </main>
   );

@@ -86,10 +86,16 @@ export default async function AttributesPage({ searchParams }: { searchParams: P
             <Field
               label="Terms (one per line)"
               htmlFor="attr-terms"
-              hint="Order here = display order in the shop. Removing a term removes it from WooCommerce."
+              hint="Order here = display order in the shop. To rename a term keep its products with: Old name => New name. Removing a term removes it from WooCommerce."
             >
               <textarea id="attr-terms" name="terms" rows={6} defaultValue={editing?.terms.map((t) => t.name).join("\n")} />
             </Field>
+            {editing && (
+              <label className="flex items-start gap-2 text-sm text-fg-2">
+                <input type="checkbox" name="removeInUse" className="mt-0.5" />
+                <span>Also remove terms that products still use (strips them from those products and variations)</span>
+              </label>
+            )}
             <div className="flex gap-2">
               <Button type="submit">{editing ? "Save attribute" : "Add attribute"}</Button>
               {editing && (
