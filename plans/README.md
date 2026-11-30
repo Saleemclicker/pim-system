@@ -55,6 +55,11 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 - **(from plan 001) CSV grouped-link import bypasses the "no grouped inside grouped" check** (`packages/db/src/csv-import.ts` step 3).
 - **(from plan 001 review) `saveVariationsAction` assumes every row is an object.** `apps/web/src/app/(app)/products/actions.ts:170` reads `r.remove`. A crafted payload with a `null`/non-object element throws a TypeError (500) instead of returning a row error. Only an authenticated admin can send such a request, and nothing is written, so it is not a blocker. Fix: `if (!r || typeof r !== "object") { errors[`row${i}`] = "Invalid row"; return; }` as the first line of the loop. Effort XS.
 - **(from plan 001 review) SKU heuristic mislabels unrelated errors.** `actions.ts:69` attaches any repo error whose message contains `"sku"` (lowercase) to the SKU field. The new grouped-product error lists child SKUs, so a lowercase SKU in that list can trip it. This heuristic predates plan 001. Fix: map only Prisma `P2002` errors with a `sku` target. Effort XS.
+- **(from plan 003 review) `deleteFieldAction` has no automated test.** `apps/web/src/app/(app)/custom-fields/actions.ts:33`. It only composes already-tested pieces: the `syncProduct` push plus `staleMetaKeys` blanking, which is proven against real WooCommerce. A deleted definition looks the same to the sync as a cleared value. Two known edges:
+  - (a) a *published* but incomplete product fails the completeness gate, so its stale `pim_<key>` stays in WooCommerce until the product is completed and pushed;
+  - (b) `syncContext()` throws after the definition is already deleted if the `WOO_*` env vars are missing.
+  Fix options: move the "re-push products for a deleted field" loop into `@pim/woo` as a function with an int test, or add a pim e2e that deletes a field and checks the storefront meta. Effort S.
+- **(from plan 003 review) Tighten the precondition in the custom-field blanking int test.** In `packages/woo/src/sync.int.test.ts` (test "blanks a custom field…", ~line 135), assert that remote `pim_brand` is `"Acme"` after the first push, before clearing it. The test already fails without the fix, so this only makes intent explicit. Effort XS.
 
 ## Findings considered and rejected
 
