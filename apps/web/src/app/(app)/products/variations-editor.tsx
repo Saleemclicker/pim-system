@@ -15,10 +15,12 @@ export function VariationsEditor({
   productId,
   rows: initialRows,
   canGenerate,
+  issues = [],
 }: {
   productId: string;
   rows: VariationRowView[];
   canGenerate: boolean;
+  issues?: string[];
 }) {
   const [rows, setRows] = useState(initialRows);
   const [state, action, pending] = useActionState(saveVariationsAction, initial);
@@ -37,6 +39,17 @@ export function VariationsEditor({
       }
     >
       <div id="variations" />
+      {issues.length > 0 && (
+        <div data-testid="variation-issues" role="alert" className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <p className="font-medium">Some variations no longer match this product's attributes:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {issues.map((m) => <li key={m}>{m}</li>)}
+          </ul>
+          <p className="mt-1">
+            Click <strong>Generate variations</strong> to rebuild them from the current attributes (matching variations keep their SKU and prices), or remove the listed rows and save.
+          </p>
+        </div>
+      )}
       {rows.length === 0 ? (
         <p className="text-sm text-slate-500">
           No variations yet. Select the terms of each attribute, tick <em>Used for variations</em>, save, then click{" "}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Clock, ExternalLink, RefreshCw } from "lucide-react";
-import { completeness } from "@pim/core";
+import { completeness, variationIssues } from "@pim/core";
 import { loadProduct } from "@pim/db";
 import { Button, buttonClass, Card, Flash, PageHeader, SyncBadge, TypePill } from "@/components/ui";
 import { prisma, wooStoreUrl } from "@/lib/server";
@@ -70,6 +70,7 @@ export default async function ProductPage({
               productId={id}
               rows={variationRows}
               canGenerate={product.attributes.some((a) => a.usedForVariations && a.terms.length > 0)}
+              issues={variationIssues(product).map((i) => `${i.sku}: ${i.message}`)}
             />
           )}
         </div>

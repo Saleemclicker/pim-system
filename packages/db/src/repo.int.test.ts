@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { productInput } from "@pim/core";
 import { createPrisma } from "./client";
-import { saveProduct, setVariations } from "./repo";
+import { saveAttribute, saveProduct, setVariations } from "./repo";
+import { loadProduct } from "./mapping";
 
 const prisma = createPrisma();
 const R = `repo${Date.now().toString(36)}`;

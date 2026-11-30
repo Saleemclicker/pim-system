@@ -14,7 +14,7 @@ Execution model: one Sonnet executor per plan in an isolated git worktree. The r
 | Plan | Title | Priority | Effort | Depends on | Status |
 |------|-------|----------|--------|------------|--------|
 | 001 | [Validate every product/variation server-action input on the server](001-server-side-input-contracts.md) | P1 | S–M | — | DONE |
-| 002 | [Detect variations that no longer match the product's attributes, and block publishing them](002-variation-attribute-consistency.md) | P1 | M | 001 | TODO |
+| 002 | [Detect variations that no longer match the product's attributes, and block publishing them](002-variation-attribute-consistency.md) | P1 | M | 001 | DONE |
 | 003 | [Clear custom-field values in WooCommerce when cleared/deleted in the PIM](003-custom-field-removal-sync.md) | P1 | S | — (run after 002 for merge simplicity) | TODO |
 | 004 | [Make `npm run db:seed` load a demo catalog (shared with the E2E seeder) and push it](004-demo-seed.md) | P1 | M | 002 (and after 001, 003) | TODO |
 | 005 | [Write the README, architecture decision records and glossary](005-readme-adrs-glossary.md) | P1 | M | 001, 002, 003, 004 | TODO |

@@ -1,4 +1,5 @@
 import type { Product } from "./types";
+import { variationIssues } from "./variations";
 
 export interface CompletenessResult {
   /** 0–100, rounded */
@@ -27,6 +28,7 @@ export function completeness(p: Product): CompletenessResult {
     checks.push(["variation attribute", p.attributes.some((a) => a.usedForVariations && a.terms.length > 0)]);
     checks.push(["variations", p.variations.length > 0]);
     checks.push(["variation prices", p.variations.every((v) => filled(v.regularPrice))]);
+    checks.push(["variation options", variationIssues(p).length === 0]);
   } else {
     checks.push(["linked products", p.children.length > 0]);
   }
