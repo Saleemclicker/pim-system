@@ -66,6 +66,18 @@ This plan writes those docs from the code as it is now.
   - **Generate variations** reconciles them, keeping matching variations' SKU and prices;
   - removing a term from a global attribute marks the products using it `pending`.
   Read `variationIssues` in `packages/core/src/variations.ts` to describe the exact rules.
+  As implemented and reviewed (commit `87f1c19`), the issue messages users see on the product page (block `data-testid="variation-issues"`) are each prefixed with the variation SKU and are exactly:
+  - `<Attr> is not used for variations`
+  - `<Attr> is no longer on the product`
+  - `"<Term>" is not a selected <Attr> term`
+  - `no <Attr> selected`
+  - `more than one <Attr>`
+  - `same options as <SKU>`
+  The failing completeness check is named `variation options`, so a blocked push reads "Missing: … variation options".
+  User-confirmed decisions (2026-11-30) to state in ADR 0012:
+  - only *published* products are blocked; drafts and private products still push;
+  - variations imported from WooCommerce as "Any <Attr>" are deliberately flagged as `no <Attr> selected`;
+  - variations are never auto-deleted.
 - Plan 003 behaviour: custom fields are pushed as `pim_<key>` meta. Clearing a value, or deleting the field definition, blanks the meta in WooCommerce (REST cannot delete by key). Importing ignores blank values.
 - Plan 004 behaviour: `npm run db:seed` builds an idempotent `DEMO-*` catalog and pushes it. It works without WooCommerce (it seeds the PIM and reports the failures). `--no-sync` skips the push. Re-running it overwrites edits to demo records.
 - CSV format: documented in the doc comment at the top of `packages/core/src/csv.ts`.
