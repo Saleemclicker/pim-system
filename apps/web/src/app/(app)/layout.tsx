@@ -1,44 +1,91 @@
-import { ArrowLeftRight, Boxes, FileSpreadsheet, FolderTree, LayoutDashboard, LogOut, Package, SlidersHorizontal, Tags } from "lucide-react";
+import { ArrowLeftRight, Boxes, FileSpreadsheet, FolderTree, LayoutDashboard, LogOut, Menu, Package, SlidersHorizontal, Tags } from "lucide-react";
 import { logoutAction } from "../login/actions";
 import { NavLink } from "./nav-link";
 import { wooStoreUrl } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+const NAV = [
+  { href: "/", label: "Dashboard", icon: <LayoutDashboard /> },
+  { href: "/products", label: "Products", icon: <Package /> },
+  { href: "/categories", label: "Categories", icon: <FolderTree /> },
+  { href: "/attributes", label: "Attributes", icon: <Tags /> },
+  { href: "/custom-fields", label: "Custom fields", icon: <SlidersHorizontal /> },
+  { href: "/sync", label: "Sync", icon: <ArrowLeftRight /> },
+  { href: "/import-export", label: "Import / Export", icon: <FileSpreadsheet /> },
+];
+
+function Brand() {
   return (
-    <div className="flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-slate-900 px-3 py-5">
-        <div className="mb-8 flex items-center gap-2.5 px-3">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-brand-500 text-white">
-            <Boxes className="size-4" />
-          </div>
-          <div className="leading-tight">
-            <p className="text-sm font-semibold text-white">PIM Console</p>
-            <p className="text-xs text-slate-400">→ WooCommerce</p>
-          </div>
+    <div className="flex items-center gap-2.5">
+      <div className="flex size-8 items-center justify-center rounded-lg bg-brand-500 text-white" aria-hidden>
+        <Boxes className="size-4" />
+      </div>
+      <div className="leading-tight">
+        <p className="text-sm font-semibold text-white">PIM Console</p>
+        <p className="text-xs text-slate-400">→ WooCommerce</p>
+      </div>
+    </div>
+  );
+}
+
+function SignOut() {
+  return (
+    <form action={logoutAction}>
+      <button type="submit" className="flex items-center gap-2 rounded-md text-sm text-slate-300 hover:text-white">
+        <LogOut className="size-4" aria-hidden /> Sign out
+      </button>
+    </form>
+  );
+}
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const store = wooStoreUrl();
+  return (
+    <div className="flex min-h-dvh flex-col md:flex-row">
+      {/* Desktop: sticky sidebar (dark in both colour schemes). */}
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-white/10 bg-slate-900 px-3 py-5 md:flex">
+        <div className="mb-8 px-3">
+          <Brand />
         </div>
         <nav className="flex flex-1 flex-col gap-1" aria-label="Main">
-          <NavLink href="/" icon={<LayoutDashboard />}>Dashboard</NavLink>
-          <NavLink href="/products" icon={<Package />}>Products</NavLink>
-          <NavLink href="/categories" icon={<FolderTree />}>Categories</NavLink>
-          <NavLink href="/attributes" icon={<Tags />}>Attributes</NavLink>
-          <NavLink href="/custom-fields" icon={<SlidersHorizontal />}>Custom fields</NavLink>
-          <NavLink href="/sync" icon={<ArrowLeftRight />}>Sync</NavLink>
-          <NavLink href="/import-export" icon={<FileSpreadsheet />}>Import / Export</NavLink>
+          {NAV.map((n) => (
+            <NavLink key={n.href} href={n.href} icon={n.icon}>
+              {n.label}
+            </NavLink>
+          ))}
         </nav>
         <div className="space-y-2 border-t border-white/10 px-3 pt-4">
-          <a href={wooStoreUrl()} target="_blank" rel="noreferrer" className="block truncate text-xs text-slate-400 hover:text-white">
-            Store: {wooStoreUrl().replace(/^https?:\/\//, "")}
+          <a href={store} target="_blank" rel="noreferrer" className="block truncate text-xs text-slate-400 hover:text-white">
+            Store: {store.replace(/^https?:\/\//, "")}
           </a>
-          <form action={logoutAction}>
-            <button type="submit" className="flex items-center gap-2 text-sm text-slate-300 hover:text-white">
-              <LogOut className="size-4" /> Sign out
-            </button>
-          </form>
+          <SignOut />
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-8 py-8">
+
+      {/* Phones/tablets: top bar with a native disclosure menu (keyboard + screen-reader friendly, no JS). */}
+      <header className="sticky top-0 z-20 bg-slate-900 px-4 py-3 md:hidden">
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center justify-between rounded-md [&::-webkit-details-marker]:hidden">
+            <Brand />
+            <span className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-slate-200 group-open:bg-white/10">
+              <Menu className="size-4" aria-hidden /> Menu
+            </span>
+          </summary>
+          <nav className="mt-3 flex flex-col gap-1 border-t border-white/10 pt-3" aria-label="Main mobile">
+            {NAV.map((n) => (
+              <NavLink key={n.href} href={n.href} icon={n.icon}>
+                {n.label}
+              </NavLink>
+            ))}
+            <div className="mt-2 px-3">
+              <SignOut />
+            </div>
+          </nav>
+        </details>
+      </header>
+
+      <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:px-8 md:py-8">
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>
     </div>

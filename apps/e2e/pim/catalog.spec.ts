@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { wooClientFromEnv } from "@pim/woo";
-import { expectSynced, login, nav, RUN, WOO_URL, wooIdOnPage } from "../support/pim";
+import { confirmDelete, expectSynced, login, nav, RUN, WOO_URL, wooIdOnPage } from "../support/pim";
 
 /**
  * The full PIM workflow through the UI, checking WooCommerce after each step.
@@ -125,8 +125,7 @@ test("incomplete published product is saved but not pushed, with a clear reason"
   await expect(page.getByTestId("sync-status")).toContainText("Missing: description, image, category, price");
   await expect(page.getByTestId("completeness")).toContainText("33%");
   await expect(page.getByRole("button", { name: "Retry sync" })).toBeVisible();
-  page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Delete product" }).click();
+  await confirmDelete(page);
   await expect(page).toHaveURL(/\/products$/);
 });
 
@@ -204,8 +203,7 @@ test("sync log records every WooCommerce call", async () => {
 
 test("delete moves the product to the WooCommerce trash", async () => {
   await page.goto(`/products/${ids.scarf}`);
-  page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Delete product" }).click();
+  await confirmDelete(page);
   await expect(page).toHaveURL(/\/products$/);
   expect((await woo.get<{ status: string }>(`products/${wooIds.scarf}`)).status).toBe("trash");
 });

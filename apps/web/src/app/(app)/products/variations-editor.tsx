@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { Wand2 } from "lucide-react";
-import { Button, Card } from "@/components/ui";
+import { Button, Card, TableRegion } from "@/components/ui";
 import { generateVariationsAction, saveVariationsAction, type FormState, type VariationRowPayload } from "./actions";
 
 export interface VariationRowView extends VariationRowPayload {
@@ -40,7 +40,7 @@ export function VariationsEditor({
     >
       <div id="variations" />
       {issues.length > 0 && (
-        <div data-testid="variation-issues" role="alert" className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <div data-testid="variation-issues" role="alert" className="mb-4 rounded-md border border-warning-line bg-warning-soft px-3 py-2 text-sm text-warning">
           <p className="font-medium">Some variations no longer match this product's attributes:</p>
           <ul className="mt-1 list-disc pl-5">
             {issues.map((m) => <li key={m}>{m}</li>)}
@@ -51,7 +51,7 @@ export function VariationsEditor({
         </div>
       )}
       {rows.length === 0 ? (
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-fg-muted">
           No variations yet. Select the terms of each attribute, tick <em>Used for variations</em>, save, then click{" "}
           <strong>Generate variations</strong> to create every combination.
         </p>
@@ -59,10 +59,10 @@ export function VariationsEditor({
         <form action={action} className="space-y-4">
           <input type="hidden" name="productId" value={productId} />
           <input type="hidden" name="payload" value={JSON.stringify(rows)} />
-          {state.message && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{state.message}</p>}
-          <div className="overflow-x-auto">
+          {state.message && <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{state.message}</p>}
+          <TableRegion label="Variations">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+              <thead className="text-left text-xs uppercase tracking-wide text-fg-muted">
                 <tr>
                   <th className="pb-2 pr-3">Variation</th>
                   <th className="pb-2 pr-3">SKU</th>
@@ -73,12 +73,12 @@ export function VariationsEditor({
                   <th className="pb-2 text-center" title="Remove"><span className="sr-only">Remove</span>✕</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-line-soft">
                 {rows.map((r, i) => (
                   <tr key={r.id ?? r.sku} data-testid="variation-row" className={r.remove ? "opacity-40" : ""}>
                     <td className="py-2 pr-3 font-medium whitespace-nowrap">
                       {r.label}
-                      {state.errors[`row${i}`] && <p className="text-xs font-normal text-red-600">{state.errors[`row${i}`]}</p>}
+                      {state.errors[`row${i}`] && <p className="text-xs font-normal text-danger">{state.errors[`row${i}`]}</p>}
                     </td>
                     <td className="py-2 pr-3">
                       <input aria-label="SKU" type="text" value={r.sku} onChange={(e) => update(i, { sku: e.target.value })} className="min-w-32" />
@@ -108,7 +108,7 @@ export function VariationsEditor({
                         )}
                       </div>
                     </td>
-                    <td className="py-2 pr-2 text-xs text-slate-500">{r.wooId ? `#${r.wooId}` : "—"}</td>
+                    <td className="py-2 pr-2 text-xs text-fg-muted">{r.wooId ? `#${r.wooId}` : "—"}</td>
                     <td className="py-2">
                       <input aria-label="Remove" type="checkbox" checked={r.remove} onChange={(e) => update(i, { remove: e.target.checked })} />
                     </td>
@@ -116,7 +116,7 @@ export function VariationsEditor({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableRegion>
           <Button type="submit" disabled={pending}>{pending ? "Saving & syncing…" : "Save variations"}</Button>
         </form>
       )}

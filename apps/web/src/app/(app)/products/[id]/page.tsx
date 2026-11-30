@@ -54,7 +54,7 @@ export default async function ProductPage({
         actions={
           <>
             <Link href="/products" className={buttonClass("secondary")}>All products</Link>
-            <DeleteProductButton id={id} />
+            <DeleteProductButton id={id} name={product.name} />
           </>
         }
       />
@@ -79,24 +79,24 @@ export default async function ProductPage({
           <Card title="WooCommerce sync">
             <div data-testid="sync-status" className="space-y-3 text-sm">
               {row.syncStatus === "synced" && (
-                <p className="flex items-center gap-2 font-medium text-emerald-700">
+                <p className="flex items-center gap-2 font-medium text-success">
                   <CheckCircle2 className="size-4" /> Synced to WooCommerce
                 </p>
               )}
               {row.syncStatus === "error" && (
                 <div className="space-y-1">
-                  <p className="flex items-center gap-2 font-medium text-red-700">
+                  <p className="flex items-center gap-2 font-medium text-danger">
                     <AlertTriangle className="size-4" /> Sync failed
                   </p>
-                  <p className="break-words text-red-700">{row.syncError}</p>
+                  <p className="break-words text-danger">{row.syncError}</p>
                 </div>
               )}
               {(row.syncStatus === "pending" || row.syncStatus === "never") && (
-                <p className="flex items-center gap-2 font-medium text-amber-700">
+                <p className="flex items-center gap-2 font-medium text-warning">
                   <Clock className="size-4" /> {row.syncStatus === "pending" ? "Changes not pushed yet" : "Not synced yet"}
                 </p>
               )}
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-slate-600">
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-fg-3">
                 <dt>Status</dt>
                 <dd><SyncBadge status={row.syncStatus} /></dd>
                 <dt>WooCommerce ID</dt>
@@ -123,36 +123,36 @@ export default async function ProductPage({
           <Card title="Data quality">
             <div data-testid="completeness" className="space-y-2">
               <div className="flex items-baseline justify-between">
-                <span className="text-sm text-slate-600">Completeness</span>
-                <span className={`text-2xl font-semibold tabular-nums ${c.score === 100 ? "text-emerald-600" : "text-amber-600"}`}>{c.score}%</span>
+                <span className="text-sm text-fg-3">Completeness</span>
+                <span className={`text-2xl font-semibold tabular-nums ${c.score === 100 ? "text-success" : "text-warning"}`}>{c.score}%</span>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+              <div className="h-2 overflow-hidden rounded-full bg-surface-4">
                 <div className={`h-full ${c.score === 100 ? "bg-emerald-500" : "bg-amber-500"}`} style={{ width: `${c.score}%` }} />
               </div>
               {c.missing.length > 0 ? (
-                <p className="text-xs text-slate-600">Missing: {c.missing.join(", ")}</p>
+                <p className="text-xs text-fg-3">Missing: {c.missing.join(", ")}</p>
               ) : (
-                <p className="text-xs text-emerald-700">Ready to publish.</p>
+                <p className="text-xs text-success">Ready to publish.</p>
               )}
             </div>
           </Card>
 
           <Card title="Recent sync activity">
             {logs.length === 0 ? (
-              <p className="text-xs text-slate-500">No calls yet.</p>
+              <p className="text-xs text-fg-muted">No calls yet.</p>
             ) : (
               <ul className="space-y-2 text-xs">
                 {logs.map((l) => (
                   <li key={l.id} className="flex items-center gap-2">
                     <span className={`size-1.5 shrink-0 rounded-full ${l.ok ? "bg-emerald-500" : "bg-red-500"}`} />
                     <span className="font-mono">{l.method}</span>
-                    <span className="truncate text-slate-600">{l.path}</span>
-                    <span className="ml-auto shrink-0 text-slate-400">{l.httpStatus ?? "—"}</span>
+                    <span className="truncate text-fg-3">{l.path}</span>
+                    <span className="ml-auto shrink-0 text-fg-faint">{l.httpStatus ?? "—"}</span>
                   </li>
                 ))}
               </ul>
             )}
-            <Link href={`/sync?entity=${id}`} className="mt-3 inline-block text-xs text-brand-600 hover:underline">Full log →</Link>
+            <Link href={`/sync?entity=${id}`} className="mt-3 inline-block text-xs text-link hover:underline">Full log →</Link>
           </Card>
         </aside>
       </div>

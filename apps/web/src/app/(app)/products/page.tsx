@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Plus, RefreshCw } from "lucide-react";
 import { completeness } from "@pim/core";
 import { productInclude, toDomainProduct, type Prisma } from "@pim/db";
-import { Button, buttonClass, CompletenessBar, EmptyState, Flash, PageHeader, SyncBadge, TypePill } from "@/components/ui";
+import { Button, buttonClass, CompletenessBar, EmptyState, Flash, PageHeader, SyncBadge, TableRegion, TypePill } from "@/components/ui";
 import { categoryTree, prisma } from "@/lib/server";
 import { bulkSyncAction } from "./actions";
 
@@ -38,7 +38,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       />
       <Flash message={sp.msg} />
 
-      <form method="get" className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-[2fr_repeat(5,1fr)_auto]">
+      <form method="get" className="mb-4 grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[2fr_repeat(5,minmax(0,1fr))_auto]">
         <input type="search" name="q" placeholder="Search name or SKU" defaultValue={sp.q} aria-label="Search" />
         <select name="type" aria-label="Type" defaultValue={sp.type ?? ""}>
           <option value="">All types</option>
@@ -75,18 +75,19 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
       {items.length === 0 ? (
         <EmptyState>
-          No products match. <Link href="/products/new" className="text-brand-600 hover:underline">Create one</Link> or import from WooCommerce on the Sync page.
+          No products match. <Link href="/products/new" className="text-link hover:underline">Create one</Link> or import from WooCommerce on the Sync page.
         </EmptyState>
       ) : (
-        <form action={bulkSyncAction} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
-            <span className="text-xs text-slate-500">Select products to push them again.</span>
+        <form action={bulkSyncAction} className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+          <div className="flex items-center justify-between border-b border-line-soft px-4 py-2.5">
+            <span className="text-xs text-fg-muted">Select products to push them again.</span>
             <Button type="submit" variant="secondary" className="py-1.5">
               <RefreshCw className="size-4" /> Sync selected
             </Button>
           </div>
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+          <TableRegion label="Products">
+          <table className="w-full min-w-[720px] text-sm">
+            <thead className="bg-surface-2 text-left text-xs uppercase tracking-wide text-fg-muted">
               <tr>
                 <th className="w-10 px-4 py-2.5" />
                 <th className="px-2 py-2.5">Product</th>
@@ -97,7 +98,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                 <th className="px-2 py-2.5">Sync</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-line-soft">
               {items.map(({ row: p, c }) => {
                 const prices = p.variations.map((v) => Number(v.regularPrice)).filter((n) => !isNaN(n) && n > 0);
                 const price =
@@ -107,7 +108,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                       ? `$${Math.min(...prices).toFixed(2)}–${Math.max(...prices).toFixed(2)}`
                       : "—";
                 return (
-                  <tr key={p.id} data-testid="product-row" className="hover:bg-slate-50/60">
+                  <tr key={p.id} data-testid="product-row" className="hover:bg-surface-2/60">
                     <td className="px-4 py-3">
                       <input type="checkbox" name="ids" value={p.id} aria-label={`Select ${p.name}`} />
                     </td>
@@ -115,13 +116,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                       <div className="flex items-center gap-3">
                         {p.images[0] ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={[...p.images].sort((a, b) => a.position - b.position)[0]!.url} alt="" className="size-9 rounded-md border border-slate-200 object-cover" />
+                          <img src={[...p.images].sort((a, b) => a.position - b.position)[0]!.url} alt="" className="size-9 rounded-md border border-line object-cover" />
                         ) : (
-                          <div className="size-9 rounded-md border border-dashed border-slate-300" />
+                          <div className="size-9 rounded-md border border-dashed border-line-strong" />
                         )}
                         <div className="min-w-0">
-                          <Link href={`/products/${p.id}`} className="font-medium text-slate-900 hover:text-brand-600">{p.name}</Link>
-                          <p className="font-mono text-xs text-slate-500">
+                          <Link href={`/products/${p.id}`} className="font-medium text-fg hover:text-link">{p.name}</Link>
+                          <p className="font-mono text-xs text-fg-muted">
                             {p.sku}
                             {p.type === "variable" && ` · ${p.variations.length} variations`}
                             {p.type === "grouped" && ` · ${p.children.length} linked`}
@@ -131,7 +132,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                     </td>
                     <td className="px-2 py-3"><TypePill type={p.type} /></td>
                     <td className="px-2 py-3 tabular-nums">{price}</td>
-                    <td className="px-2 py-3 capitalize text-slate-600">{p.status}</td>
+                    <td className="px-2 py-3 capitalize text-fg-3">{p.status}</td>
                     <td className="px-2 py-3" title={c.missing.length ? `Missing: ${c.missing.join(", ")}` : "Complete"}>
                       <CompletenessBar score={c.score} />
                     </td>
@@ -141,6 +142,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               })}
             </tbody>
           </table>
+          </TableRegion>
         </form>
       )}
     </>

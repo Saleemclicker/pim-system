@@ -23,7 +23,7 @@ export default async function SyncPage({ searchParams }: { searchParams: Promise
     return (
       <Link
         href={`/sync?${new URLSearchParams(params)}`}
-        className={`rounded-md px-2.5 py-1 text-xs font-medium ${active ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+        className={`rounded-md px-2.5 py-1 text-xs font-medium ${active ? "bg-slate-900 text-white" : "bg-surface-3 text-fg-3 hover:bg-surface-4"}`}
       >
         {label}
       </Link>
@@ -38,7 +38,7 @@ export default async function SyncPage({ searchParams }: { searchParams: Promise
 
       <div className="mb-6 grid gap-4 md:grid-cols-2">
         <Card title="Import from WooCommerce">
-          <p className="mb-4 text-sm text-slate-600">
+          <p className="mb-4 text-sm text-fg-3">
             One-time (safe to repeat) pull of categories, attributes, terms and products. Matches by WooCommerce ID, then SKU/slug — no duplicates.
           </p>
           <form action={importAction}>
@@ -48,7 +48,7 @@ export default async function SyncPage({ searchParams }: { searchParams: Promise
           </form>
         </Card>
         <Card title="Push everything">
-          <p className="mb-4 text-sm text-slate-600">
+          <p className="mb-4 text-sm text-fg-3">
             Re-push all categories (parents first), attributes and products (grouped last). Products also sync automatically on every save.
           </p>
           <form action={pushAllAction}>
@@ -75,22 +75,22 @@ export default async function SyncPage({ searchParams }: { searchParams: Promise
         {logs.length === 0 ? (
           <EmptyState>No WooCommerce calls recorded yet.</EmptyState>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-line-soft">
             {logs.map((l) => (
               <details key={l.id} data-testid="log-row" className="group py-2">
                 <summary className="flex cursor-pointer list-none items-center gap-3 text-sm">
                   <span className={`size-2 shrink-0 rounded-full ${l.ok ? "bg-emerald-500" : "bg-red-500"}`} />
-                  <span className="w-36 shrink-0 text-xs tabular-nums text-slate-500">{l.createdAt.toLocaleString()}</span>
+                  <span className="w-36 shrink-0 text-xs tabular-nums text-fg-muted">{l.createdAt.toLocaleString()}</span>
                   <span className="w-16 shrink-0 font-mono text-xs font-semibold">{l.method}</span>
-                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-700">{l.path}</span>
-                  <span className="hidden w-56 shrink-0 truncate text-xs text-slate-600 md:block">{l.entityLabel ?? l.entityType}</span>
-                  <span className={`w-10 shrink-0 text-right text-xs tabular-nums ${l.ok ? "text-slate-500" : "font-semibold text-red-600"}`}>{l.httpStatus ?? "ERR"}</span>
-                  <span className="w-14 shrink-0 text-right text-xs tabular-nums text-slate-400">{l.durationMs} ms</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-fg-2">{l.path}</span>
+                  <span className="hidden w-56 shrink-0 truncate text-xs text-fg-3 md:block">{l.entityLabel ?? l.entityType}</span>
+                  <span className={`w-10 shrink-0 text-right text-xs tabular-nums ${l.ok ? "text-fg-muted" : "font-semibold text-danger"}`}>{l.httpStatus ?? "ERR"}</span>
+                  <span className="w-14 shrink-0 text-right text-xs tabular-nums text-fg-faint">{l.durationMs} ms</span>
                 </summary>
                 <div className="mt-2 grid gap-2 pl-5 md:grid-cols-2">
-                  {l.error && <p className="text-xs text-red-700 md:col-span-2">{l.error}</p>}
+                  {l.error && <p className="text-xs text-danger md:col-span-2">{l.error}</p>}
                   <pre className="max-h-64 overflow-auto rounded-md bg-slate-900 p-3 text-[11px] text-slate-100">{pretty(l.request) ?? "(no body)"}</pre>
-                  <pre className="max-h-64 overflow-auto rounded-md bg-slate-50 p-3 text-[11px] text-slate-700">{pretty(l.response) ?? "(no response)"}</pre>
+                  <pre className="max-h-64 overflow-auto rounded-md bg-surface-2 p-3 text-[11px] text-fg-2">{pretty(l.response) ?? "(no response)"}</pre>
                 </div>
               </details>
             ))}

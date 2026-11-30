@@ -1,20 +1,18 @@
 "use client";
 import { Trash2 } from "lucide-react";
-import { Button } from "@/components/ui";
+import { ConfirmButton } from "@/components/confirm-button";
 import { deleteProductAction } from "./actions";
 
-export function DeleteProductButton({ id }: { id: string }) {
+export function DeleteProductButton({ id, name }: { id: string; name: string }) {
   return (
-    <form
+    <ConfirmButton
       action={deleteProductAction}
-      onSubmit={(e) => {
-        if (!window.confirm("Delete this product? It will be moved to the WooCommerce trash.")) e.preventDefault();
-      }}
+      fields={{ id }}
+      title={`Delete “${name}”?`}
+      message="It is removed from the PIM and moved to the WooCommerce trash, where it can still be restored."
+      confirmLabel="Delete product"
     >
-      <input type="hidden" name="id" value={id} />
-      <Button type="submit" variant="danger">
-        <Trash2 className="size-4" /> Delete product
-      </Button>
-    </form>
+      <Trash2 className="size-4" aria-hidden /> Delete product
+    </ConfirmButton>
   );
 }
