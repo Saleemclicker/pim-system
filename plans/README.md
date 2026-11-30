@@ -60,6 +60,8 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   - (b) `syncContext()` throws after the definition is already deleted if the `WOO_*` env vars are missing.
   Fix options: move the "re-push products for a deleted field" loop into `@pim/woo` as a function with an int test, or add a pim e2e that deletes a field and checks the storefront meta. Effort S.
 - **(from plan 003 review) Tighten the precondition in the custom-field blanking int test.** In `packages/woo/src/sync.int.test.ts` (test "blanks a custom field…", ~line 135), assert that remote `pim_brand` is `"Acme"` after the first push, before clearing it. The test already fails without the fix, so this only makes intent explicit. Effort XS.
+- **(from plan 004 review) No unit test asserts that published demo/E2E products are 100% complete.** Today this is enforced only at runtime: `npm run db:seed` prints `OK` for every product only if each published product passes the completeness gate, including "variation options". Add a test in `packages/woo/src/catalog-seed.test.ts` that builds domain `Product`s from `DEMO_CATALOG` and `E2E_CATALOG` (e.g. via `makeProduct` from `@pim/core/src/test-fixtures`) and checks `completeness().missing` is empty for every `status: "publish"` entry, so a data edit can't silently break the demo. Effort S.
+- **(from plan 004 review) `scripts/*.ts` are not type-checked.** No tsconfig includes `scripts/`; this is an existing pattern, `inspect-db.ts` included. `scripts/seed.ts` is now user-facing. Add a `scripts/tsconfig.json`, plus root `typecheck` coverage of it. Effort XS.
 
 ## Findings considered and rejected
 

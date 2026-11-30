@@ -80,6 +80,23 @@ This plan writes those docs from the code as it is now.
   - variations are never auto-deleted.
 - Plan 003 behaviour: custom fields are pushed as `pim_<key>` meta. Clearing a value, or deleting the field definition, blanks the meta in WooCommerce (REST cannot delete by key). Importing ignores blank values.
 - Plan 004 behaviour: `npm run db:seed` builds an idempotent `DEMO-*` catalog and pushes it. It works without WooCommerce (it seeds the PIM and reports the failures). `--no-sync` skips the push. Re-running it overwrites edits to demo records.
+  As implemented and reviewed (commit `3f9e6fa`):
+  - **Running it:**
+    - command: `npm run db:seed` (root script `tsx scripts/seed.ts`);
+    - options: `npm run db:seed -- --no-sync`;
+    - exit code: 0 in every WooCommerce-down / not-configured case; 1 only if seeding the PIM itself fails.
+  - **Output:**
+    - success: `PIM: demo catalog ready (5 products, 12 variations).` followed by one `OK <SKU> -> WooCommerce #<id>` line per product;
+    - WooCommerce unreachable: `FAILED <SKU>: Cannot reach WooCommerce: …` lines plus a hint to run `npm run woo:up` and then Retry or Sync → Push all;
+    - WooCommerce not configured: a "WooCommerce is not configured … use Sync -> Push all" message.
+  - **Demo content:**
+    - categories: Apparel (T-Shirts, Hoodies) and Home & Kitchen, with slugs `demo-*`;
+    - attributes: Color (Black/White/Navy, slug `democolor`) and Size (S/M/L, slug `demosize`);
+    - custom fields: brand, material;
+    - products: `DEMO-MUG` (simple), `DEMO-TEE` (variable 3×3), `DEMO-HOODIE` (variable, sizes), `DEMO-TOTE` (a deliberately incomplete **draft**, to show completeness < 100% and that drafts still sync) and `DEMO-BUNDLE` (grouped: mug + tee).
+  - **Safety:** it only touches records with those slugs and SKUs and never deletes other data.
+  - **Shared engine:** the seeding engine (`packages/woo/src/catalog-seed.ts`) is also used by the E2E catalog (`apps/e2e/support/catalog.ts`).
+  - **Removed scripts:** `packages/db` no longer has a `db:seed` script or a `package.json#prisma` block; do not document either.
 - CSV format: documented in the doc comment at the top of `packages/core/src/csv.ts`.
 - Decided tradeoffs (each becomes an ADR):
   1. The PIM is the source of truth: a one-time (re-runnable) import from WooCommerce, then push-only. WooCommerce-side edits are overwritten.
